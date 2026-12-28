@@ -14,7 +14,7 @@ import { aggregatePsps, parseGpci, parseOppsCap, parseRvu, parseZip5, type GpciR
 import { secureUrl } from "../lib/connection";
 import { applyWorkFloor, calculatePayment } from "../lib/pfs/payment";
 import { isPayable } from "../lib/pfs/rules";
-import { EXPECTED_FILE_CF, PFS_LOADER_REV, PFS_SOURCES, PSPS_SOURCE, ZIP_SOURCE, type PfsSource } from "../lib/cms/sources";
+import { EXPECTED_FILE_CF, PFS_LOADER_REV, PFS_SOURCES, PSPS_SOURCE, ZIP_LOADER_REV, ZIP_SOURCE, type PfsSource } from "../lib/cms/sources";
 
 const deploy = process.argv.includes("--deploy");
 const log = (m: string) => console.log(`[db] ${m}`);
@@ -175,8 +175,8 @@ async function loadZips(db: Client): Promise<number> {
     [rows.map((z) => z.carrier), rows.map((z) => z.locality)]);
   log(`ZIP5: ${m.n} of ${rows.length} rows match a payment locality`);
   await db.query("TRUNCATE zip_locality");
-  await insertAll(db, "zip_locality", { zip: "text", carrier: "text", locality: "text", state: "text" },
-    rows.map((z) => [z.zip, z.carrier, z.locality, z.state]));
+  await insertAll(db, "zip_locality", { zip: "text", carrier: "text", locality: "text", state: "text", needs_plus4: "boolean" },
+    rows.map((z) => [z.zip, z.carrier, z.locality, z.state, z.needsPlus4]));
   return rows.length;
 }
 
@@ -221,7 +221,7 @@ async function main() {
     const jobs: [Parameters<typeof loadOnce>[1], () => Promise<number>][] = [
       ...PFS_SOURCES.map((s): (typeof jobs)[number] => [
         { dataset: `Physician Fee Schedule ${s.quarter}`, version: s.version, url: s.url, rev: PFS_LOADER_REV }, () => loadPfs(db, s)]),
-      [{ dataset: "ZIP Code to Carrier Locality", version: ZIP_SOURCE.version, url: ZIP_SOURCE.url }, () => loadZips(db)],
+      [{ dataset: "ZIP Code to Carrier Locality", version: ZIP_SOURCE.version, url: ZIP_SOURCE.url, rev: ZIP_LOADER_REV }, () => loadZips(db)],
       [{ dataset: "Physician/Supplier Procedure Summary", version: PSPS_SOURCE.version, url: PSPS_SOURCE.url, uuid: PSPS_SOURCE.uuid }, () => loadPsps(db)],
     ];
     for (const [source, load] of jobs) {

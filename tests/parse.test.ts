@@ -28,7 +28,9 @@ describe("CMS file parsers", () => {
     expect(parseOppsCap(capCsv)[0]).toEqual({ hcpcs: "70553", modifier: "", carrier: "13202", locality: "01", facility: "1.00", nonFacility: "2.00" });
   });
   it("reads ZIP rows by position", () => {
-    expect(parseZip5(zip5Txt)[0]).toEqual({ state: "NY", zip: "14609", carrier: "13282", locality: "99" });
+    const rows = parseZip5(zip5Txt);
+    expect(rows[0]).toEqual({ state: "NY", zip: "14609", carrier: "13282", locality: "99", needsPlus4: false });
+    expect(rows[1].needsPlus4).toBe(true);
   });
   it("adds up PSPS without treating hidden counts as zero", async () => {
     const { groups, sourceRows } = await aggregatePsps(Readable.from([pspsCsv]));

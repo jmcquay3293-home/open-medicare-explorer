@@ -33,7 +33,7 @@ export const getLocalities = (version: string) =>
   query<Locality>("SELECT * FROM pfs_gpci WHERE source_version = $1 ORDER BY state, locality_name", [version]);
 
 export const getZip = (zip: string) =>
-  query<{ carrier: string; locality: string }>("SELECT carrier, locality FROM zip_locality WHERE zip = $1", [zip]);
+  query<{ carrier: string; locality: string; needs_plus4: boolean }>("SELECT carrier, locality, needs_plus4 FROM zip_locality WHERE zip = $1", [zip]);
 
 export interface Volume {
   data_year: number; submitted: number; denied: number; denied_hidden_max: number; hidden_rows: number; paid: number;

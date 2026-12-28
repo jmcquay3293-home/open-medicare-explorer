@@ -47,6 +47,7 @@ export async function loadCalculator(form: CalculatorForm): Promise<CalculatorPa
   if (!/^[0-9A-Z]{5}$/.test(form.code)) return fail("Enter a 5-character CPT or HCPCS code, such as 99213 or G0439.");
   if (form.modifier && !/^[0-9A-Z]{2}$/.test(form.modifier)) return fail("A modifier is 2 characters, such as 26, TC or 50.");
 
+  const notes: string[] = [];
   let place: Locality | null = null;
   if (form.zip) {
     const zip = form.zip.slice(0, 5);
@@ -56,6 +57,8 @@ export async function loadCalculator(form: CalculatorForm): Promise<CalculatorPa
     if (matches.length === 0) return fail(`Medicare's ZIP file does not match ${zip} to a payment locality. Clear the ZIP and choose a locality.`);
     if (matches.length > 1) return fail(`ZIP ${zip} covers more than one payment locality: ${matches.map((m) => `${m.locality_name}, ${m.state}`).join("; ")}. Clear the ZIP and choose one.`);
     place = matches[0];
+    if (hits.some((h) => h.needs_plus4))
+      notes.push(`Part of ZIP ${zip} may be in a different payment area. CMS uses the full ZIP+4 there, so check that the area named above is right.`);
   } else if (form.locality) {
     place = localities.find((l) => `${l.carrier}-${l.locality}` === form.locality) ?? null;
     if (!place) return fail("That locality does not exist in the period you chose. Pick one from the list.");
@@ -70,7 +73,6 @@ export async function loadCalculator(form: CalculatorForm): Promise<CalculatorPa
   const rvu = exact ?? base;
   if (!rvu) return fail(`${form.code} is only priced with a modifier: ${rows.map((r) => r.modifier).join(", ")}.`);
 
-  const notes: string[] = [];
   if (form.zip && form.locality && `${place!.carrier}-${place!.locality}` !== form.locality)
     notes.push("This uses the ZIP code. The locality you chose was ignored, because it does not match.");
   let percent: 100 | 150 | 200 = 100;

@@ -24,6 +24,7 @@ export function rvuCsv(o: { cf?: string; qp?: string; combined?: boolean; breakT
     row("20610", "", "Test joint", "A", 0.79, 1.02, 0.4, 0.12, "1"),
     row("99221", "", "Test inpatient", "A", 1.63, 0.7, 0.7, 0.2, "0", [0, 0, 0], ["NA", ""]),
     row("00100", "", "Test anesthesia", "J", 0, 0, 0, 0, "9"),
+    row("15824", "", "Test cosmetic", "R", 0, 0, 0, 0, "0"),
     row("36299", "", "Test unlisted", "C", 0, 0, 0, 0, "0"),
   ].join("\n");
 }
@@ -40,7 +41,7 @@ export function gpciCsv(two = true) {
   return [...rows, "* A footnote,,,,,,,"].join("\n");
 }
 
-export const zip5Txt = ["NY146091328299B 01 0", "NY100011320201  01 0", "CA941030111205  01 0", "NY999991328299  0", "NY999991320201  0"].join("\r\n");
+export const zip5Txt = ["NY146091328299 Z9   0 A", "NY100011320201 Z9   1 A", "CA941030111205  01 0", "NY999991328299  0", "NY999991320201  0"].join("\r\n");
 
 export const pspsCsv = [
   "HCPCS_CD,HCPCS_INITIAL_MODIFIER_CD,PROVIDER_SPEC_CD,CARRIER_NUM,PSPS_SUBMITTED_SERVICE_CNT,PSPS_DENIED_SERVICES_CNT,PSPS_NCH_PAYMENT_AMT",

@@ -162,14 +162,14 @@ export function parseGpci(text: string): { rows: GpciRow[]; headers: string[] } 
   return { rows, headers: heads };
 }
 
-export interface ZipRow { zip: string; carrier: string; locality: string; state: string }
+export interface ZipRow { zip: string; carrier: string; locality: string; state: string; needsPlus4: boolean }
 
-/** ZIP5 fixed-width text: state 1-2, ZIP 3-7, carrier 8-12, locality 13-14. */
+/** ZIP5 fixed-width text: state 1-2, ZIP 3-7, carrier 8-12, locality 13-14, plus-four flag 21. */
 export function parseZip5(text: string): ZipRow[] {
   const out = new Map<string, ZipRow>();
   for (const line of text.split(/\r?\n/)) {
     const m = /^([A-Z]{2})(\d{5})(\d{5})([0-9A-Z]{2})/.exec(line);
-    if (m) out.set(m.slice(2, 5).join("|"), { state: m[1], zip: m[2], carrier: m[3], locality: m[4] });
+    if (m) out.set(m.slice(2, 5).join("|"), { state: m[1], zip: m[2], carrier: m[3], locality: m[4], needsPlus4: line[20] === "1" });
   }
   if (out.size === 0) throw new Error(`ZIP5: no rows matched. First line: ${JSON.stringify(text.slice(0, 120))}`);
   return [...out.values()];

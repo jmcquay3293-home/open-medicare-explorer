@@ -42,6 +42,10 @@ export default async function Methodology() {
         </ul>
       </section>
       <section className="space-y-3">
+        <H>How the prices were checked</H>
+        <p>On December 28, 2026, the calculator&apos;s prices were compared with the ones CMS publishes for every priced code, in all 109 payment areas, in both settings and at both conversion factors. All 4,230,944 prices for January 2027 matched to the cent. For 2026, 4,135,024 of 4,141,564 matched. The rest belong to 15 codes that CMS lists differently in its January 2026 price file and the October 2026 file used here.</p>
+      </section>
+      <section className="space-y-3">
         <H>Denial rate</H>
         <p className="overflow-x-auto rounded-md bg-muted p-4 font-mono text-sm">Denial rate = Services denied ÷ Services submitted</p>
         <p>The counts come from CMS&apos;s national Physician/Supplier Procedure Summary for Original Medicare. CMS hides counts of 10 or fewer. Hidden counts are never treated as zero: the low end of the range assumes hidden denials are 0, and the high end assumes each is as large as it could be, up to 10.</p>
@@ -50,7 +54,7 @@ export default async function Methodology() {
       </section>
       <section className="space-y-3">
         <H>What is not included</H>
-        <p>Medicare Advantage rates, sequestration, the deductible, quality program adjustments, reductions for multiple procedures, assistant-surgeon and similar modifiers, anesthesia pricing, reduced rates for some clinicians (85% for nurse practitioners and physician assistants), and lower therapy payments when several therapy services share a day or an assistant provides the care. A few ZIP codes cross locality lines and need the full ZIP+4 to settle.</p>
+        <p>Medicare Advantage rates, sequestration, the deductible, quality program adjustments, reductions for multiple procedures, assistant-surgeon and similar modifiers, anesthesia pricing, reduced rates for some clinicians (85% for nurse practitioners and physician assistants), and lower therapy payments when several therapy services share a day or an assistant provides the care. ZIP codes are matched with the January 2027 file for both periods. CMS needs the full ZIP+4 for 584 of them, and the calculator warns you when you enter one.</p>
       </section>
     </div>
   );

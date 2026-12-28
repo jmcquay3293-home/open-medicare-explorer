@@ -4,6 +4,8 @@
  */
 /** Raise this when RVU or GPCI parsing changes, so data already loaded is loaded again. */
 export const PFS_LOADER_REV = 2;
+/** The same, for the ZIP file. */
+export const ZIP_LOADER_REV = 2;
 
 export interface PfsSource {
   version: string;

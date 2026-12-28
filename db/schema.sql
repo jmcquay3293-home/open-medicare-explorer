@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS zip_locality (
   carrier  text NOT NULL,
   locality text NOT NULL,
   state    text NOT NULL,
+  needs_plus4 boolean NOT NULL DEFAULT false,     -- CMS needs the full ZIP+4 to be certain
   PRIMARY KEY (zip, carrier, locality)
 );
 
@@ -89,4 +90,5 @@ ALTER TABLE pfs_rvu
   ADD COLUMN IF NOT EXISTS qp_opps_non_fac_pe_rvu numeric(9,2),
   ADD COLUMN IF NOT EXISTS qp_opps_fac_pe_rvu numeric(9,2),
   ADD COLUMN IF NOT EXISTS qp_opps_mp_rvu numeric(9,2);
+ALTER TABLE zip_locality ADD COLUMN IF NOT EXISTS needs_plus4 boolean NOT NULL DEFAULT false;
 ALTER TABLE sync_metadata ADD COLUMN IF NOT EXISTS loader_rev integer NOT NULL DEFAULT 1;
