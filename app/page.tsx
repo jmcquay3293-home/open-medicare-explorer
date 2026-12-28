@@ -27,6 +27,7 @@ export default async function CalculatorRoute({ searchParams }: PageProps<"/">) 
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">What does Medicare pay for this code?</h1>
         <p className="mt-1 max-w-2xl text-muted-foreground">Enter a CPT or HCPCS code to see the allowed amount, the math behind it, and how often Medicare denies it nationally.</p>
+        <p className="mt-2 text-xs text-muted-foreground">CPT copyright 2025, 2026 American Medical Association. All rights reserved.</p>
       </div>
       {data && data.releases.length > 0 ? (
         <>
