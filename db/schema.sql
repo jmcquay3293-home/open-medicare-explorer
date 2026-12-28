@@ -1,14 +1,11 @@
 -- Open Medicare Explorer schema. Safe to run repeatedly.
 
--- One row per CMS fee schedule release. Rates depend on the date of service,
--- and Congress can change them after CMS publishes a file, so both live here.
+-- One row per CMS fee schedule release, with the service dates it covers.
 CREATE TABLE IF NOT EXISTS pfs_release (
   source_version     text PRIMARY KEY,            -- e.g. RVU26D
   effective_quarter  text NOT NULL,               -- e.g. 2026Q4
   effective_from     date NOT NULL,
   effective_to       date NOT NULL,
-  cf_multiplier      numeric(9,6) NOT NULL DEFAULT 1,  -- by-law increase not in the CMS file
-  qp_cf_multiplier   numeric(9,6) NOT NULL DEFAULT 1,
   work_gpci_floor    numeric(5,3),
   adjustment_note    text,
   CHECK (effective_from <= effective_to)
@@ -33,6 +30,9 @@ CREATE TABLE IF NOT EXISTS pfs_rvu (
   opps_non_fac_pe_rvu  numeric(9,2),              -- imaging cap inputs
   opps_fac_pe_rvu      numeric(9,2),
   opps_mp_rvu          numeric(9,2),
+  qp_opps_non_fac_pe_rvu numeric(9,2),            -- same, for the QP rate
+  qp_opps_fac_pe_rvu     numeric(9,2),
+  qp_opps_mp_rvu         numeric(9,2),
   effective_quarter    text NOT NULL,
   PRIMARY KEY (source_version, hcpcs_code, modifier)
 );
@@ -79,5 +79,14 @@ CREATE TABLE IF NOT EXISTS sync_metadata (
   source_url      text,
   row_count       integer,
   last_checked_at timestamptz,
-  last_updated_at timestamptz
+  last_updated_at timestamptz,
+  loader_rev      integer NOT NULL DEFAULT 1       -- a newer loader reloads the data
 );
+
+-- Upgrades for databases created by an earlier version.
+ALTER TABLE pfs_release DROP COLUMN IF EXISTS cf_multiplier, DROP COLUMN IF EXISTS qp_cf_multiplier;
+ALTER TABLE pfs_rvu
+  ADD COLUMN IF NOT EXISTS qp_opps_non_fac_pe_rvu numeric(9,2),
+  ADD COLUMN IF NOT EXISTS qp_opps_fac_pe_rvu numeric(9,2),
+  ADD COLUMN IF NOT EXISTS qp_opps_mp_rvu numeric(9,2);
+ALTER TABLE sync_metadata ADD COLUMN IF NOT EXISTS loader_rev integer NOT NULL DEFAULT 1;

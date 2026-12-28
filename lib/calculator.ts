@@ -1,5 +1,5 @@
 import "server-only";
-import { adjustConversionFactor, applyWorkFloor, calculatePayment, type PaymentResult } from "./pfs/payment";
+import { applyWorkFloor, calculatePayment, type PaymentResult } from "./pfs/payment";
 import { bilateralRule, denialRate, explainStatus, isPayable } from "./pfs/rules";
 import { getLocalities, getReleases, getRvus, getVolume, getZip, type Locality, type Release, type Rvu, type Volume } from "./queries";
 
@@ -18,7 +18,7 @@ export function readForm(p: Record<string, string | string[] | undefined>): Calc
 
 export interface CalculatorResult {
   release: Release; rvu: Rvu; peRvu: string; place: Locality | null; workGpci: string;
-  cf: string; publishedCf: string; notes: string[]; notPriced: string | null;
+  cf: string; notes: string[]; notPriced: string | null;
   payment: PaymentResult | null; volume: Volume | null; rate: { low: number; high: number } | null;
 }
 export interface CalculatorPage {
@@ -83,8 +83,10 @@ export async function loadCalculator(form: CalculatorForm): Promise<CalculatorPa
   if (form.qp && !rvu.qp_conversion_factor) notes.push("CMS lists no separate rate for qualifying APM participants for this code.");
 
   const useQp = form.qp && rvu.qp_conversion_factor !== null;
-  const publishedCf = useQp ? rvu.qp_conversion_factor! : rvu.conversion_factor;
-  const cf = adjustConversionFactor(publishedCf, useQp ? release.qp_cf_multiplier : release.cf_multiplier);
+  const cf = useQp ? rvu.qp_conversion_factor! : rvu.conversion_factor;
+  const opps = useQp
+    ? { nonFacPe: rvu.qp_opps_non_fac_pe_rvu, facPe: rvu.qp_opps_fac_pe_rvu, mp: rvu.qp_opps_mp_rvu }
+    : { nonFacPe: rvu.opps_non_fac_pe_rvu, facPe: rvu.opps_fac_pe_rvu, mp: rvu.opps_mp_rvu };
   const workGpci = place ? applyWorkFloor(place.work_gpci, release.work_gpci_floor) : "1.000";
 
   const payable = isPayable(rvu.status_code);
@@ -92,7 +94,7 @@ export async function loadCalculator(form: CalculatorForm): Promise<CalculatorPa
     ? calculatePayment({
         workRvu: rvu.work_rvu, peRvu, mpRvu: rvu.mp_rvu, workGpci,
         peGpci: place?.pe_gpci ?? "1.000", mpGpci: place?.mp_gpci ?? "1.000", conversionFactor: cf,
-        oppsPeRvu: facility ? rvu.opps_fac_pe_rvu : rvu.opps_non_fac_pe_rvu, oppsMpRvu: rvu.opps_mp_rvu, percent,
+        oppsPeRvu: facility ? opps.facPe : opps.nonFacPe, oppsMpRvu: opps.mp, percent,
       })
     : null;
   if (payment?.capApplied)
@@ -102,7 +104,7 @@ export async function loadCalculator(form: CalculatorForm): Promise<CalculatorPa
   return {
     ...page,
     result: {
-      release, rvu, peRvu, place, workGpci, cf, publishedCf, notes, payment, volume,
+      release, rvu, peRvu, place, workGpci, cf, notes, payment, volume,
       notPriced: payable ? null : explainStatus(rvu.status_code),
       rate: volume && denialRate({ submitted: volume.submitted, denied: volume.denied, deniedHiddenMax: volume.denied_hidden_max, hiddenVolumeRows: volume.hidden_rows }),
     },

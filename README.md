@@ -23,7 +23,7 @@ npm run dev        # opens at http://localhost:3000
 | Path | What it does |
 | --- | --- |
 | `lib/pfs/payment.ts` | The payment formula, in exact decimal arithmetic |
-| `lib/cms/sources.ts` | Which CMS releases are loaded, and rate changes made by law |
+| `lib/cms/sources.ts` | Which CMS releases are loaded, and the dates they cover |
 | `lib/cms/parse.ts` | Reads the CMS files, and stops if the numbers do not add up |
 | `db/schema.sql` | Database tables |
 | `scripts/db-setup.ts` | Creates tables and loads data. Vercel runs it on every production build and it skips anything already loaded |

@@ -35,7 +35,7 @@ export default async function Methodology() {
         <ul className="list-disc space-y-2 pl-5">
           <li><strong>Place of service.</strong> Practice expense is usually lower in a facility, because the hospital or surgery center bills its own fee.</li>
           <li><strong>Two conversion factors.</strong> Since 2026, clinicians who qualify through an advanced payment model have a slightly higher rate.</li>
-          <li><strong>January to March 2027.</strong> A law signed December 12, 2026 (H.R. 1520) raised rates by 2.365%, or 1.864% for qualifying participants, after CMS published its file. The calculator applies the increase and rounds the factor to four decimals. CMS&apos;s final factor could differ by $0.0001.</li>
+          <li><strong>January to March 2027.</strong> A law signed December 12, 2026 (H.R. 1520) raised rates by 2.365%, or 1.864% for qualifying participants, through March 31. The CMS file loaded here already includes the increase.</li>
           <li><strong>Work GPCI floor.</strong> While the law sets a floor of 1.0, a lower published index is raised to it.</li>
           <li><strong>Imaging cap.</strong> Some imaging is paid at the lower of the formula and the hospital outpatient rate. The cap uses the outpatient RVUs in the CMS file.</li>
           <li><strong>Codes without a price.</strong> Only status A, R and T codes are priced by this formula. For others, the page explains why instead of showing $0.</li>

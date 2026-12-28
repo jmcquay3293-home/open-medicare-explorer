@@ -32,11 +32,6 @@ function format(n: bigint, scale: number, places: number): string {
   return `${neg ? "-" : ""}${s.slice(0, s.length - places)}.${s.slice(-places)}`;
 }
 
-/** Applies a by-law increase to a published conversion factor, to 4 decimals. */
-export function adjustConversionFactor(cf: string, multiplier: string): string {
-  return format(toFixedPoint(cf) * toFixedPoint(multiplier), SCALE * 2, 4);
-}
-
 /** The higher of the published work GPCI and the statutory floor, if any. */
 export function applyWorkFloor(gpci: string, floor: string | null): string {
   return floor !== null && toFixedPoint(floor) > toFixedPoint(gpci) ? floor : gpci;

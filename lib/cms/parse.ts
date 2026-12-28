@@ -54,8 +54,10 @@ export interface RvuRow {
   work: string; nonFacPe: string; facPe: string; mp: string;
   nonFacNa: boolean; facNa: boolean; bilat: string; globalDays: string;
   cf: string; qpCf: string | null;
-  oppsNonFacPe: string | null; oppsFacPe: string | null; oppsMp: string | null;
+  opps: OppsRvus | null; qpOpps: OppsRvus | null;
 }
+/** RVUs that reproduce the hospital outpatient price, for the imaging cap. */
+export interface OppsRvus { nonFacPe: string; facPe: string; mp: string }
 
 /** Parses a PPRRVU CSV and proves the RVU parts add up to CMS's own totals. */
 export function parseRvu(text: string): { rows: RvuRow[]; headers: string[] } {
@@ -76,10 +78,19 @@ export function parseRvu(text: string): { rows: RvuRow[]; headers: string[] } {
     qpCf: optional(heads, /(QPP|QP |QUALIFYING).*CONV(ERSION)? FACTOR/),
     nfNa: optional(heads, /NON-?FAC(ILITY)? NA INDICATOR$/),
     facNa: optional(heads, /^(?!.*NON).*FAC(ILITY)? NA INDICATOR$/),
-    oNf: optional(heads, /NON-?FAC(ILITY)? PE USED FOR OPPS/),
-    oFac: optional(heads, /^(?!.*NON).*FAC(ILITY)? PE USED FOR OPPS/),
-    oMp: optional(heads, /MP USED FOR OPPS/),
   };
+  // Non-facility comes first in every release, but 2026 titles do not say which is which.
+  const oppsColumns = (qp: boolean) => {
+    const at = (re: RegExp) => heads.flatMap((h, i) => (re.test(h) && h.includes("QPP") === qp ? [i] : []));
+    const pe = at(/PE USED FOR OPPS/), mp = at(/MP USED FOR OPPS/);
+    if (pe.length === 0 && mp.length === 0) return null;
+    if (pe.length !== 2 || mp.length !== 1 || /NON/.test(heads[pe[1]]))
+      throw new Error(`PPRRVU: imaging cap columns are not laid out as expected. Columns: ${JSON.stringify(heads)}`);
+    return { nonFacPe: pe[0], facPe: pe[1], mp: mp[0] };
+  };
+  const oppsCols = oppsColumns(false), qpOppsCols = oppsColumns(true);
+  const oppsOf = (r: Row, at: typeof oppsCols): OppsRvus | null =>
+    at && { nonFacPe: decimal(r[at.nonFacPe], "OPPS PE"), facPe: decimal(r[at.facPe], "OPPS PE"), mp: decimal(r[at.mp], "OPPS MP") };
   const opt = (r: Row, i: number, what: string) => (i < 0 ? null : decimal(r[i], what));
   const rows: RvuRow[] = [];
   const seen = new Set<string>();
@@ -99,7 +110,7 @@ export function parseRvu(text: string): { rows: RvuRow[]; headers: string[] } {
       facNa: c.facNa >= 0 && clean(r[c.facNa]).toUpperCase() === "NA",
       bilat: clean(r[c.bilat]), globalDays: clean(r[c.glob]),
       cf: decimal(r[c.cf], "conversion factor"), qpCf: opt(r, c.qpCf, "QP conversion factor"),
-      oppsNonFacPe: opt(r, c.oNf, "OPPS PE"), oppsFacPe: opt(r, c.oFac, "OPPS PE"), oppsMp: opt(r, c.oMp, "OPPS MP"),
+      opps: oppsOf(r, oppsCols), qpOpps: oppsOf(r, qpOppsCols),
     };
     const off = (pe: string, total: string | undefined) =>
       Math.abs(+row.work + +pe + +row.mp - +decimal(total, "total")) > 0.005;
@@ -217,4 +228,20 @@ export async function aggregatePsps(input: NodeJS.ReadableStream | string) {
   }
   if (sourceRows === 0) throw new Error("PSPS: no rows found");
   return { groups: [...groups.values()], sourceRows };
+}
+
+export interface CapRow { hcpcs: string; modifier: string; carrier: string; locality: string; facility: string; nonFacility: string }
+
+/** OPPSCAP: CMS's own finished prices by locality. Used only to check our math. */
+export function parseOppsCap(text: string): CapRow[] {
+  const { heads, body } = stackedHeaders(readCsv(text), (r) => /^HCPCS/i.test(clean(r[0])), "OPPSCAP");
+  const c = {
+    mod: column(heads, /^MOD/, "modifier"), carrier: column(heads, /CARRIER|MAC/, "carrier"), loc: column(heads, /LOCALITY/, "locality"),
+    fac: column(heads, /^(?!.*(NON|QPP)).*FAC/, "facility price"), non: column(heads, /^(?!.*QPP).*NON.*FAC/, "non-facility price"),
+  };
+  return body.flatMap((r) => (/^[0-9A-Z]{5}$/i.test(clean(r[0])) ? [{
+    hcpcs: clean(r[0]).toUpperCase(), modifier: clean(r[c.mod]).toUpperCase(),
+    carrier: clean(r[c.carrier]).padStart(5, "0"), locality: clean(r[c.loc]).padStart(2, "0"),
+    facility: decimal(r[c.fac], "facility price"), nonFacility: decimal(r[c.non], "non-facility price"),
+  }] : []));
 }

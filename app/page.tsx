@@ -132,7 +132,7 @@ function Result({ form, r }: { form: CalculatorForm; r: CalculatorResult }) {
           </Table>
           <div className="mt-2 max-w-3xl space-y-1 text-sm text-muted-foreground">
             {floored && <p>The published work index here is {r.place!.work_gpci}. By law it cannot go below {r.release.work_gpci_floor} in this period.</p>}
-            {r.cf !== r.publishedCf && <p>CMS published ${r.publishedCf} per RVU. {r.release.adjustment_note}</p>}
+            {r.release.adjustment_note && <p>{r.release.adjustment_note}</p>}
             <p>The 80% and 20% split assumes the yearly Part B deductible is already met. It leaves out the 2% federal sequestration cut to Medicare&apos;s share.</p>
           </div>
         </section>

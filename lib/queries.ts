@@ -3,7 +3,7 @@ import { query } from "./db";
 
 export interface Release {
   source_version: string; effective_quarter: string; effective_from: string; effective_to: string;
-  cf_multiplier: string; qp_cf_multiplier: string; work_gpci_floor: string | null; adjustment_note: string | null;
+  work_gpci_floor: string | null; adjustment_note: string | null;
 }
 export interface Rvu {
   hcpcs_code: string; modifier: string; short_desc: string; status_code: string;
@@ -11,6 +11,7 @@ export interface Rvu {
   non_fac_na: boolean; fac_na: boolean; bilat_ind: string; global_days: string;
   conversion_factor: string; qp_conversion_factor: string | null;
   opps_non_fac_pe_rvu: string | null; opps_fac_pe_rvu: string | null; opps_mp_rvu: string | null;
+  qp_opps_non_fac_pe_rvu: string | null; qp_opps_fac_pe_rvu: string | null; qp_opps_mp_rvu: string | null;
 }
 export interface Locality {
   carrier: string; locality: string; state: string; locality_name: string;
@@ -24,7 +25,7 @@ export interface SyncRow {
 /** Only releases whose rates are actually loaded. */
 export const getReleases = () =>
   query<Release>(`SELECT source_version, effective_quarter, effective_from::text, effective_to::text,
-      cf_multiplier::text, qp_cf_multiplier::text, work_gpci_floor::text, adjustment_note
+      work_gpci_floor::text, adjustment_note
     FROM pfs_release r WHERE EXISTS (SELECT 1 FROM pfs_rvu v WHERE v.source_version = r.source_version)
     ORDER BY effective_from`);
 

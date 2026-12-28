@@ -10,8 +10,10 @@ import { readFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { unzipSync, strFromU8 } from "fflate";
 import { Client } from "pg";
-import { aggregatePsps, parseGpci, parseRvu, parseZip5 } from "../lib/cms/parse";
-import { EXPECTED_FILE_CF, PFS_SOURCES, PSPS_SOURCE, ZIP_SOURCE, type PfsSource } from "../lib/cms/sources";
+import { aggregatePsps, parseGpci, parseOppsCap, parseRvu, parseZip5, type GpciRow, type RvuRow } from "../lib/cms/parse";
+import { applyWorkFloor, calculatePayment } from "../lib/pfs/payment";
+import { isPayable } from "../lib/pfs/rules";
+import { EXPECTED_FILE_CF, PFS_LOADER_REV, PFS_SOURCES, PSPS_SOURCE, ZIP_SOURCE, type PfsSource } from "../lib/cms/sources";
 
 const deploy = process.argv.includes("--deploy");
 const log = (m: string) => console.log(`[db] ${m}`);
@@ -58,20 +60,22 @@ async function insertAll(db: Client, table: string, cols: Record<string, string>
 
 async function loadOnce(
   db: Client,
-  s: { dataset: string; version: string; url: string; uuid?: string },
+  s: { dataset: string; version: string; url: string; uuid?: string; rev?: number },
   load: () => Promise<number>,
 ) {
-  const { rows } = await db.query("SELECT source_version FROM sync_metadata WHERE dataset_name = $1", [s.dataset]);
-  if (rows[0]?.source_version === s.version) return log(`${s.dataset}: ${s.version} already loaded`);
+  const rev = s.rev ?? 1;
+  const { rows } = await db.query("SELECT source_version, loader_rev FROM sync_metadata WHERE dataset_name = $1", [s.dataset]);
+  if (rows[0]?.source_version === s.version && rows[0].loader_rev === rev) return log(`${s.dataset}: ${s.version} already loaded`);
   const started = Date.now();
   await db.query("BEGIN");
   try {
     const count = await load();
     await db.query(
-      `INSERT INTO sync_metadata VALUES ($1, $2, $3, $4, $5, now(), now())
+      `INSERT INTO sync_metadata (dataset_name, source_version, active_cms_uuid, source_url, row_count, loader_rev, last_checked_at, last_updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, now(), now())
        ON CONFLICT (dataset_name) DO UPDATE SET source_version = $2, active_cms_uuid = $3,
-         source_url = $4, row_count = $5, last_checked_at = now(), last_updated_at = now()`,
-      [s.dataset, s.version, s.uuid ?? null, s.url, count],
+         source_url = $4, row_count = $5, loader_rev = $6, last_checked_at = now(), last_updated_at = now()`,
+      [s.dataset, s.version, s.uuid ?? null, s.url, count, rev],
     );
     await db.query("COMMIT");
     log(`${s.dataset}: loaded ${s.version}, ${count} rows in ${Math.round((Date.now() - started) / 1000)}s`);
@@ -81,8 +85,35 @@ async function loadOnce(
   }
 }
 
+/** Prices every code and locality in CMS's OPPSCAP file and compares to the cent. */
+function checkAgainstCms(s: PfsSource, rvus: RvuRow[], gpcis: GpciRow[], capText: string) {
+  const rvu = new Map(rvus.map((r) => [`${r.hcpcs}|${r.modifier}`, r]));
+  const gpci = new Map(gpcis.map((g) => [`${g.carrier}|${g.locality}`, g]));
+  let checked = 0, exact = 0, withinCent = 0, unmatched = 0;
+  const off: string[] = [];
+  for (const c of parseOppsCap(capText)) {
+    const r = rvu.get(`${c.hcpcs}|${c.modifier}`), g = gpci.get(`${c.carrier}|${c.locality}`);
+    if (!r || !g) { unmatched++; continue; }
+    if (!isPayable(r.status)) continue;
+    for (const [pe, opps, theirs] of [[r.nonFacPe, r.opps?.nonFacPe, c.nonFacility], [r.facPe, r.opps?.facPe, c.facility]] as const) {
+      if (+theirs === 0) continue;
+      const ours = calculatePayment({
+        workRvu: r.work, peRvu: pe, mpRvu: r.mp, workGpci: applyWorkFloor(g.work, s.workGpciFloor), peGpci: g.pe, mpGpci: g.mp,
+        conversionFactor: r.cf, oppsPeRvu: opps, oppsMpRvu: r.opps?.mp,
+      }).allowed;
+      const cents = Math.abs(Math.round(+ours * 100) - Math.round(+theirs * 100));
+      checked++;
+      if (cents === 0) exact++;
+      if (cents <= 1) withinCent++;
+      else if (off.length < 12) off.push(`${c.hcpcs}-${c.modifier} ${c.carrier}/${c.locality} ours ${ours} CMS ${theirs}`);
+    }
+  }
+  log(`${s.version} price check against CMS: ${checked} prices, ${exact} exact, ${withinCent} within 1 cent, ${unmatched} rows unmatched`);
+  if (off.length) log(`${s.version} differences: ${off.join("; ")}`);
+}
+
 async function loadPfs(db: Client, s: PfsSource): Promise<number> {
-  const files = await unzip(s.url, /(PPRRVU|GPCI).*\.csv$/i);
+  const files = await unzip(s.url, /(PPRRVU|GPCI|OPPSCAP).*\.csv$/i);
   // 2026 releases ship separate QP and non-QP files; 2027 combines them.
   const all = Object.keys(files).filter((n) => /PPRRVU/i.test(n));
   const qpName = all.find((n) => /(^|[^n])QPP?\b/i.test(n.replace(/non-?QPP?/i, "")));
@@ -90,20 +121,28 @@ async function loadPfs(db: Client, s: PfsSource): Promise<number> {
   if (!mainName || all.length > 2) throw new Error(`Cannot tell the RVU files apart: ${all.join(", ")}`);
   const main = parseRvu(files[mainName]);
   log(`${s.version} RVU columns: ${JSON.stringify(main.headers)}`);
-  if (main.rows[0].oppsNonFacPe === null) console.warn(`[db] WARNING ${s.version}: no imaging cap columns, so capped imaging would be overpriced`);
-  const qpCf = new Map(qpName ? parseRvu(files[qpName]).rows.map((r) => [`${r.hcpcs}|${r.modifier}`, r.cf]) : []);
+  if (main.rows[0].opps === null) console.warn(`[db] WARNING ${s.version}: no imaging cap columns, so capped imaging would be overpriced`);
+  const qpRows = new Map(qpName ? parseRvu(files[qpName]).rows.map((r) => [`${r.hcpcs}|${r.modifier}`, r]) : []);
   const gpci = parseGpci(pick(files, /GPCI/i));
   log(`${s.version} GPCI columns: ${JSON.stringify(gpci.headers)}`);
 
-  const rows = main.rows.map((r) => ({ ...r, qp: r.qpCf ?? qpCf.get(`${r.hcpcs}|${r.modifier}`) ?? null }));
+  const rows = main.rows.map((r) => {
+    const q = qpRows.get(`${r.hcpcs}|${r.modifier}`);
+    return { ...r, qp: r.qpCf ?? q?.cf ?? null, qpOpps: r.qpOpps ?? q?.opps ?? null };
+  });
 
-  // If CMS re-issues a file with the new law built in, applying our increase
-  // too would overprice every code. Stop instead.
+  // A different factor means CMS changed the rates or we misread the file.
   const visit = rows.find((r) => r.hcpcs === "99213" && r.modifier === "");
   const want = EXPECTED_FILE_CF[s.version];
   if (!visit || +visit.cf !== +want.standard || visit.qp === null || +visit.qp !== +want.qp)
     throw new Error(`${s.version}: expected conversion factors ${want.standard}/${want.qp}, file has ${visit?.cf}/${visit?.qp}`);
   log(`${s.version} check, 99213: work ${visit.work}, office PE ${visit.nonFacPe}, MP ${visit.mp}, CF ${visit.cf}/${visit.qp}`);
+
+  try {
+    checkAgainstCms(s, rows, gpci.rows, pick(files, /OPPSCAP/i));
+  } catch (e) {
+    console.error(`[db] price check could not run for ${s.version}:`, e instanceof Error ? e.message : e);
+  }
 
   await db.query("DELETE FROM pfs_rvu WHERE source_version = $1", [s.version]);
   await db.query("DELETE FROM pfs_gpci WHERE source_version = $1", [s.version]);
@@ -112,10 +151,12 @@ async function loadPfs(db: Client, s: PfsSource): Promise<number> {
     work_rvu: "numeric", non_fac_pe_rvu: "numeric", fac_pe_rvu: "numeric", mp_rvu: "numeric",
     non_fac_na: "boolean", fac_na: "boolean", bilat_ind: "text", global_days: "text",
     conversion_factor: "numeric", qp_conversion_factor: "numeric",
-    opps_non_fac_pe_rvu: "numeric", opps_fac_pe_rvu: "numeric", opps_mp_rvu: "numeric", effective_quarter: "text",
+    opps_non_fac_pe_rvu: "numeric", opps_fac_pe_rvu: "numeric", opps_mp_rvu: "numeric",
+    qp_opps_non_fac_pe_rvu: "numeric", qp_opps_fac_pe_rvu: "numeric", qp_opps_mp_rvu: "numeric", effective_quarter: "text",
   }, rows.map((r) => [
     s.version, r.hcpcs, r.modifier, r.desc, r.status, r.work, r.nonFacPe, r.facPe, r.mp, r.nonFacNa, r.facNa,
-    r.bilat, r.globalDays, r.cf, r.qp, r.oppsNonFacPe, r.oppsFacPe, r.oppsMp, s.quarter,
+    r.bilat, r.globalDays, r.cf, r.qp, r.opps?.nonFacPe ?? null, r.opps?.facPe ?? null, r.opps?.mp ?? null,
+    r.qpOpps?.nonFacPe ?? null, r.qpOpps?.facPe ?? null, r.qpOpps?.mp ?? null, s.quarter,
   ]));
   await insertAll(db, "pfs_gpci", {
     source_version: "text", carrier: "text", locality: "text", state: "text", locality_name: "text",
@@ -126,7 +167,12 @@ async function loadPfs(db: Client, s: PfsSource): Promise<number> {
 }
 
 async function loadZips(db: Client): Promise<number> {
-  const rows = parseZip5(pick(await unzip(ZIP_SOURCE.url, /ZIP5[^/]*\.txt$/i), /ZIP5/i));
+  const rows = parseZip5(pick(await unzip(ZIP_SOURCE.url, /ZIP5_[^/]*\.txt$/i), /ZIP5/i));
+  const { rows: [m] } = await db.query(
+    `SELECT count(*)::int AS n FROM unnest($1::text[], $2::text[]) z(c, l)
+     WHERE EXISTS (SELECT 1 FROM pfs_gpci g WHERE g.carrier = z.c AND g.locality = z.l)`,
+    [rows.map((z) => z.carrier), rows.map((z) => z.locality)]);
+  log(`ZIP5: ${m.n} of ${rows.length} rows match a payment locality`);
   await db.query("TRUNCATE zip_locality");
   await insertAll(db, "zip_locality", { zip: "text", carrier: "text", locality: "text", state: "text" },
     rows.map((z) => [z.zip, z.carrier, z.locality, z.state]));
@@ -162,17 +208,18 @@ async function main() {
     await db.query(readFileSync("db/schema.sql", "utf8"));
     for (const s of PFS_SOURCES)
       await db.query(
-        `INSERT INTO pfs_release VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `INSERT INTO pfs_release (source_version, effective_quarter, effective_from, effective_to, work_gpci_floor, adjustment_note)
+         VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (source_version) DO UPDATE SET effective_quarter = $2, effective_from = $3, effective_to = $4,
-           cf_multiplier = $5, qp_cf_multiplier = $6, work_gpci_floor = $7, adjustment_note = $8`,
-        [s.version, s.quarter, s.from, s.to, s.cfMultiplier, s.qpCfMultiplier, s.workGpciFloor, s.note],
+           work_gpci_floor = $5, adjustment_note = $6`,
+        [s.version, s.quarter, s.from, s.to, s.workGpciFloor, s.note],
       );
     log("schema is up to date");
     if (deploy && process.env.VERCEL_ENV !== "production") return log("not a production build, so data loading was skipped");
 
     const jobs: [Parameters<typeof loadOnce>[1], () => Promise<number>][] = [
       ...PFS_SOURCES.map((s): (typeof jobs)[number] => [
-        { dataset: `Physician Fee Schedule ${s.quarter}`, version: s.version, url: s.url }, () => loadPfs(db, s)]),
+        { dataset: `Physician Fee Schedule ${s.quarter}`, version: s.version, url: s.url, rev: PFS_LOADER_REV }, () => loadPfs(db, s)]),
       [{ dataset: "ZIP Code to Carrier Locality", version: ZIP_SOURCE.version, url: ZIP_SOURCE.url }, () => loadZips(db)],
       [{ dataset: "Physician/Supplier Procedure Summary", version: PSPS_SOURCE.version, url: PSPS_SOURCE.url, uuid: PSPS_SOURCE.uuid }, () => loadPsps(db)],
     ];

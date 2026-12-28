@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adjustConversionFactor, applyWorkFloor, calculatePayment, toFixedPoint } from "../lib/pfs/payment";
+import { applyWorkFloor, calculatePayment, toFixedPoint } from "../lib/pfs/payment";
 import { bilateralRule, denialRate, isPayable } from "../lib/pfs/rules";
 
 const base = { workRvu: "1.30", peRvu: "1.46", mpRvu: "0.09", workGpci: "1.000", peGpci: "1.000", mpGpci: "1.000", conversionFactor: "33.4009" };
@@ -40,12 +40,7 @@ describe("calculatePayment", () => {
   });
 });
 
-describe("2027 rates set by law", () => {
-  it("raises the published factors", () => {
-    expect(adjustConversionFactor("32.6286", "1.02365")).toBe("33.4003"); // 33.40026639
-    expect(adjustConversionFactor("32.9548", "1.01864")).toBe("33.5691"); // 33.56907747
-    expect(adjustConversionFactor("33.4009", "1.000000")).toBe("33.4009");
-  });
+describe("work GPCI floor", () => {
   it("lifts only work indexes that are under the floor", () => {
     expect(applyWorkFloor("0.982", "1.000")).toBe("1.000");
     expect(applyWorkFloor("1.500", "1.000")).toBe("1.500");

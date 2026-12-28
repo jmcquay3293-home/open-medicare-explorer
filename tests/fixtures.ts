@@ -1,22 +1,24 @@
 /** Made-up rows in the shape of the CMS files. Not real Medicare data. */
 export function rvuCsv(o: { cf?: string; qp?: string; combined?: boolean; breakTotals?: boolean } = {}) {
-  const { cf = "33.4009", qp = "32.9548", combined = false, breakTotals = false } = o;
-  const w = combined ? 32 : 31;
-  const pad = (r: string[]) => [...r, ...Array(w - r.length).fill("")].join(",");
-  const h = [
-    ["", "", "", "", "NOT USED", "", "NON-FAC", "NON-", "", "", "", "NON-", "", "", "", "", "", "", "", "", "", "", "", "", "", ...(combined ? ["QPP"] : []), "", "", "DIAGNOSTIC", "NON-FACILITY PE USED", "FACILITY PE USED", ""],
-    ["", "", "", "STATUS", "FOR MEDICARE", "WORK", "PE", "FAC NA", "FACILITY", "FAC NA", "MP", "FACILITY", "FACILITY", "PCTC", "GLOB", "PRE", "INTRA", "POST", "MULT", "BILAT", "ASST", "CO-", "TEAM", "ENDO", "CONV", ...(combined ? ["CONV"] : []), "SUPERVISION", "CALCULATION", "IMAGING", "FOR OPPS", "FOR OPPS", "MP USED FOR OPPS"],
-    ["HCPCS", "MOD", "DESCRIPTION", "CODE", "PAYMENT", "RVU", "RVU", "INDICATOR", "PE RVU", "INDICATOR", "RVU", "TOTAL", "TOTAL", "IND", "DAYS", "OP", "OP", "OP", "PROC", "SURG", "SURG", "SURG", "SURG", "BASE", "FACTOR", ...(combined ? ["FACTOR"] : []), "", "FLAG", "FAMILY", "PAYMENT AMOUNT", "PAYMENT AMOUNT", "PAYMENT AMOUNT"],
-  ];
-  const row = (c: string, m: string, d: string, s: string, work: number, nf: number, fac: number, mp: number, bilat: string, opps = [0, 0, 0], na = ["", ""]) =>
-    [c, m, d, s, "", work.toFixed(2), nf.toFixed(2), na[0], fac.toFixed(2), na[1], mp.toFixed(2), (work + nf + mp + (breakTotals ? 1 : 0)).toFixed(2), (work + fac + mp).toFixed(2),
-      "0", "000", "0.00", "0.00", "0.00", "0", bilat, "0", "0", "0", "", cf, ...(combined ? [qp] : []), "09", "0", "99", ...opps.map((x) => x.toFixed(2))].join(",");
+  const { cf = "33.4009", qp = "33.5691", combined = false, breakTotals = false } = o;
+  const front = ["||HCPCS", "||MOD", "||DESCRIPTION", "|STATUS|CODE", "NOT USED|FOR MEDICARE|PAYMENT", "|WORK|RVU", "NON-FAC|PE|RVU", "NON-|FAC NA|INDICATOR", "|FACILITY|PE RVU", "|FACILITY|NA INDICATOR", "|MP|RVU",
+    "NON-|FACILITY|TOTAL", "|FACILITY|TOTAL", "|PCTC|IND", "|GLOB|DAYS", "|PRE|OP", "|INTRA|OP", "|POST|OP", "|MULT|PROC", "|BILAT|SURG", "|ASST|SURG", "|CO-|SURG", "|TEAM|SURG"];
+  const tail = combined
+    ? ["|ENDO|BASE", "|CONV|FACTOR", "NON-FACILITY PE USED|FOR OPPS|PAYMENT AMOUNT", "FACILITY PE USED|FOR OPPS|PAYMENT AMOUNT", "MP USED|FOR OPPS|PAYMENT AMOUNT",
+      "QPP|CONV|FACTOR", "QPP NON-FACILITY PE USED|FOR OPPS|PAYMENT AMOUNT", "QPP FACILITY PE USED|FOR OPPS|PAYMENT AMOUNT", "QPP MP USED|FOR OPPS|PAYMENT AMOUNT"]
+    : ["|PRIC|IND", "|ENDO|BASE", "|CONV|FACTOR", "PE USED|FOR OPPS|PAYMENT AMOUNT", "PE USED|FOR OPPS|PAYMENT AMOUNT", "MP USED|FOR OPPS|PAYMENT AMOUNT"];
+  const heads = [...front, ...tail].map((h) => h.split("|"));
+  const row = (c: string, m: string, d: string, s: string, work: number, nf: number, fac: number, mp: number, bilat: string, opps = [0, 0, 0], na = ["", ""]) => {
+    const cap = opps.map((x) => x.toFixed(2)), qpCap = opps.map((x, i) => Math.max(0, x - (i === 2 ? 0.01 : 0.1)).toFixed(2));
+    return [c, m, d, s, "", work.toFixed(2), nf.toFixed(2), na[0], fac.toFixed(2), na[1], mp.toFixed(2), (work + nf + mp + (breakTotals ? 1 : 0)).toFixed(2), (work + fac + mp).toFixed(2),
+      "0", "000", "0.00", "0.00", "0.00", "0", bilat, "0", "0", "0", ...(combined ? ["", cf, ...cap, qp, ...qpCap] : ["1", "", cf, ...cap])].join(",");
+  };
   return [
-    pad(["2026 National Physician Fee Schedule Relative Value File"]),
-    pad(['"CPT codes and descriptions only are copyright AMA. All rights reserved."']),
-    ...h.map((r) => r.join(",")),
+    "2026 National Physician Fee Schedule Relative Value File" + ",".repeat(heads.length - 1),
+    '"CPT codes and descriptions only are copyright AMA. All rights reserved."' + ",".repeat(heads.length - 1),
+    ...[0, 1, 2].map((i) => heads.map((h) => h[i]).join(",")),
     row("99213", "", "Test visit", "A", 1.3, 1.46, 0.55, 0.09, "0"),
-    row("70553", "", "Test scan", "A", 2.29, 8, 8, 0.1, "3", [4, 4, 0.1]),
+    row("70553", "", "Test scan", "A", 2.29, 8, 8, 0.1, "3", [4, 4.1, 0.1]),
     row("70553", "TC", "Test scan", "A", 0, 7, 7, 0.02, "3", [3, 3, 0.02]),
     row("70553", "26", "Test scan", "A", 2.29, 1, 1, 0.08, "3"),
     row("20610", "", "Test joint", "A", 0.79, 1.02, 0.4, 0.12, "1"),
@@ -48,3 +50,5 @@ export const pspsCsv = [
   "99213,,11,00004,4,*,100",
   "70553,TC,30,00001,200,20,9000",
 ].join("\n");
+
+export const capCsv = ["HCPCS,MOD,PROCSTAT,CARRIER,LOCALITY,FACILITY PRICE,NON-FACILITY PRICE", "70553,,A,13202,01,1.00,2.00"].join("\n");
