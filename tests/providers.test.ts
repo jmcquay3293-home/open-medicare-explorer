@@ -74,7 +74,9 @@ describe("reconcile", () => {
   });
   it("checks the provider's other locations, then the span between them", () => {
     const others = [{ name: "VIRGINIA, VA", place: at("1.200") }]; // 117.88 to 119.84
-    expect(run(119, { rvus: visit, others })).toMatchObject({ kind: "elsewhere", area: "VIRGINIA, VA" });
+    expect(run(119, { rvus: visit, others })).toMatchObject({ kind: "elsewhere", areas: ["VIRGINIA, VA"] });
+    const two = [...others, { name: "PENNSYLVANIA, PA", place: at("1.195") }];
+    expect(run(119, { rvus: visit, others: two })).toMatchObject({ kind: "elsewhere", areas: ["VIRGINIA, VA", "PENNSYLVANIA, PA"] });
     expect(run(108, { rvus: visit, others })).toMatchObject({ kind: "between", expected: { low: 98.23, high: 119.84 } });
     expect(run(130, { rvus: visit, others }).kind).toBe("above");
   });

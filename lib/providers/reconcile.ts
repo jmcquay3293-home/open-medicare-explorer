@@ -19,8 +19,8 @@ export type Part = "full" | "professional" | "technical";
 export type ComparableRvu = PriceableRvu & { mult_ind: string };
 export type Verdict =
   | { kind: "match"; part: Part; expected: Range }
-  /** Matches the rate somewhere else the provider works. */
-  | { kind: "elsewhere"; part: Part; expected: Range; area: string }
+  /** Fits the rate in one or more other places the provider works. The data cannot say which. */
+  | { kind: "elsewhere"; part: Part; expected: Range; areas: string[] }
   /** Between the rates of the places the provider works, as a mix would be. */
   | { kind: "between"; part: Part; expected: Range }
   /** `reduced`: Medicare's same-day reduction rule for this code is large enough to explain it. */
@@ -92,9 +92,13 @@ export function reconcile(o: {
   const same = home.find(fits);
   if (same) return { kind: "match", part: same.part, expected: range(same) };
   const away = o.others.map((a) => ({ area: a.name, candidates: candidatesAt(a.place) }));
-  for (const { area, candidates } of away) {
-    const hit = candidates.find(fits);
-    if (hit) return { kind: "elsewhere", part: hit.part, expected: range(hit), area };
+  const hits = away.flatMap(({ area, candidates }) => { const c = candidates.find(fits); return c ? [{ area, c }] : []; });
+  if (hits.length > 0) {
+    const alike = hits.filter((h) => h.c.part === hits[0].c.part);
+    return {
+      kind: "elsewhere", part: hits[0].c.part, areas: alike.map((h) => h.area),
+      expected: { low: Math.min(...alike.map((h) => h.c.low)), high: Math.max(...alike.map((h) => h.c.high)) },
+    };
   }
   for (const c of home) {
     const all = [c, ...away.flatMap((a) => a.candidates.filter((x) => x.part === c.part))];

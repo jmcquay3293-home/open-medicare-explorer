@@ -132,8 +132,8 @@ function rate({ low, high }: { low: number; high: number }) {
 const PART = { full: "", professional: " for the professional part (26)", technical: " for the technical part (TC)" };
 function verdictText(v: Verdict) {
   switch (v.kind) {
-    case "match": return `Matches${PART[v.part]}`;
-    case "elsewhere": return `Matches ${v.area}${PART[v.part]}`;
+    case "match": return `Matches${PART[v.part].replace(" for", "")}`;
+    case "elsewhere": return `Fits the rate at another practice location: ${v.areas.join(" or ")}${PART[v.part]}`;
     case "between": return `Between the rates where this provider works${PART[v.part]}`;
     case "below": return `${percent(v.percent)} below${PART[v.part]}${v.reduced ? ", fits the same-day reduction" : ""}`;
     case "above": return `${percent(v.percent)} above${PART[v.part]}`;
