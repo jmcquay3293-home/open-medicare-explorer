@@ -15,9 +15,24 @@ export interface PfsSource {
   url: string;
   workGpciFloor: string | null;
   note: string | null;
+  /** Set when loaded only to compare with that year of provider data. */
+  compareYear?: number;
+  earlyCf?: string;
 }
 
 export const PFS_SOURCES: PfsSource[] = [
+  {
+    // Matches the year of PROVIDER_SOURCE below. Load the new year here whenever that changes.
+    version: "RVU24D",
+    quarter: "2024Q4",
+    from: "2024-03-09",
+    to: "2024-12-31",
+    url: "https://www.cms.gov/files/zip/rvu24d.zip",
+    workGpciFloor: "1.000",
+    note: null,
+    compareYear: 2024,
+    earlyCf: "32.7442", // January 1 to March 8, 2024
+  },
   {
     version: "RVU26D",
     quarter: "2026Q4",
@@ -41,7 +56,8 @@ export const PFS_SOURCES: PfsSource[] = [
 ];
 
 /** The conversion factors CMS published, used to catch a changed or misread file. */
-export const EXPECTED_FILE_CF: Record<string, { standard: string; qp: string }> = {
+export const EXPECTED_FILE_CF: Record<string, { standard: string; qp: string | null }> = {
+  RVU24D: { standard: "33.2875", qp: null },
   RVU26D: { standard: "33.4009", qp: "33.5675" },
   RVU27A: { standard: "33.4002", qp: "33.5691" },
 };
@@ -57,3 +73,24 @@ export const PSPS_SOURCE = {
   uuid: "164fc736-4179-4100-9f79-592b69e41975",
   url: "https://data.cms.gov/sites/default/files/2026-08/9b162c16-c383-44a6-99be-bac6b8951726/Physician_Supplier_Procedure_Summary_2025.csv",
 };
+
+/**
+ * Medicare Physician & Other Practitioners, by Provider and Service. Queried live.
+ * This is the id of the 2024 release, not CMS's "latest" id: "latest" moves to a
+ * new year without notice, and would then be compared with the wrong year's fees.
+ */
+export const PROVIDER_SOURCE = {
+  dataset: "Medicare Physician & Other Practitioners",
+  version: "2024",
+  uuid: "335e5f35-eca6-482d-87b3-f99883e213e3",
+  url: "https://data.cms.gov/provider-summary-by-type-of-service/medicare-physician-other-practitioners/medicare-physician-other-practitioners-by-provider-and-service",
+};
+
+export const NPPES_SOURCE = {
+  dataset: "NPPES NPI Registry",
+  version: "API 2.1",
+  url: "https://npiregistry.cms.hhs.gov/",
+};
+
+/** How many rows sync_metadata holds when everything is in place. */
+export const DATASET_COUNT = PFS_SOURCES.length + 4;

@@ -6,7 +6,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Open Medicare Explorer", template: "%s | Open Medicare Explorer" },
-  description: "Look up what Medicare pays for a CPT or HCPCS code, see the math, and check national denial rates.",
+  description: "Look up what Medicare pays for a CPT or HCPCS code, see the math, and compare what providers were paid.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -18,6 +18,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Link href="/" className="font-semibold">Open Medicare Explorer</Link>
             <nav aria-label="Main" className="flex gap-5 text-sm">
               <Link href="/" className="hover:underline">Calculator</Link>
+              <Link href="/providers" className="hover:underline">Providers</Link>
               <Link href="/methodology" className="hover:underline">Methodology</Link>
               <a href="https://github.com/jmcquay3293-home/open-medicare-explorer" className="hover:underline">Source code</a>
             </nav>

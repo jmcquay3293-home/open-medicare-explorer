@@ -22,8 +22,8 @@ export default async function Methodology() {
               <TableRow key={r.dataset_name}>
                 <TableCell>{r.source_url ? <a className="underline" href={r.source_url}>{r.dataset_name}</a> : r.dataset_name}</TableCell>
                 <TableCell>{r.source_version}</TableCell>
-                <TableCell className="num text-right">{r.row_count?.toLocaleString("en-US")}</TableCell>
-                <TableCell className="num pr-0 text-right">{r.last_updated_at?.toLocaleDateString("en-US", { timeZone: "America/New_York" })}</TableCell>
+                <TableCell className="num text-right">{r.row_count?.toLocaleString("en-US") ?? "Live"}</TableCell>
+                <TableCell className="num pr-0 text-right">{r.last_updated_at?.toLocaleDateString("en-US", { timeZone: "America/New_York" }) ?? "On request"}</TableCell>
               </TableRow>))}</tbody>
           </Table>
         ) : <p>{rows ? "No data has been loaded yet." : "The database is not responding right now."}</p>}
@@ -51,6 +51,18 @@ export default async function Methodology() {
         <p>The counts come from CMS&apos;s national Physician/Supplier Procedure Summary for Original Medicare. CMS hides counts of 10 or fewer. Hidden counts are never treated as zero: the low end of the range assumes hidden denials are 0, and the high end assumes each is as large as it could be, up to 10.</p>
         <p>Some groups are so small that CMS hides their volume too. They are left out completely, so the range describes the services counted, not every service billed.</p>
         <p>These are services, not claims. A denied service may be resubmitted and paid, and the data does not give the reason for denial. Some denials are expected: providers use modifier GY to bill services they know Medicare never covers, often so another insurer will pay.</p>
+      </section>
+      <section className="space-y-3">
+        <H>Provider comparison</H>
+        <p>Provider profiles come live from the NPPES registry. Billing comes live from CMS&apos;s Medicare Physician &amp; Other Practitioners data, which currently covers 2024.</p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li><strong>Same-year rates.</strong> A provider&apos;s 2024 average is compared with the 2024 fee schedule, not today&apos;s. Medicare&apos;s rate rose from $32.7442 to $33.2875 per RVU on March 9, 2024, so the expected amount is a range. An average within 1% of the range counts as a match.</li>
+          <li><strong>Location.</strong> The payment area comes from the ZIP code in the billing data. A provider who also works in another area can differ for that reason alone.</li>
+          <li><strong>Profession.</strong> The expected amount is 85% of the fee schedule for nurse practitioners, physician assistants, clinical nurse specialists and dietitians, and 75% for clinical social workers, counselors and marriage and family therapists. It is another 5% lower for providers who do not participate in Medicare.</li>
+          <li><strong>Missing services.</strong> CMS leaves out any service a provider gave to 10 or fewer Medicare patients, so totals run low. Medicare Advantage and private insurance are not in this data.</li>
+          <li><strong>A difference is not an error.</strong> The data does not show modifiers. Same-day therapy or surgery reductions, assistants, both-sides procedures and split billing all move the average.</li>
+          <li><strong>Denials.</strong> The denial rate is national for the code. CMS does not publish denials for individual providers.</li>
+        </ul>
       </section>
       <section className="space-y-3">
         <H>What is not included</H>

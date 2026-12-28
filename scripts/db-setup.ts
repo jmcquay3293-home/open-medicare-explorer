@@ -14,7 +14,7 @@ import { aggregatePsps, parseGpci, parseOppsCap, parseRvu, parseZip5, type GpciR
 import { secureUrl } from "../lib/connection";
 import { applyWorkFloor, calculatePayment } from "../lib/pfs/payment";
 import { isPayable } from "../lib/pfs/rules";
-import { EXPECTED_FILE_CF, PFS_LOADER_REV, PFS_SOURCES, PSPS_SOURCE, ZIP_LOADER_REV, ZIP_SOURCE, type PfsSource } from "../lib/cms/sources";
+import { EXPECTED_FILE_CF, NPPES_SOURCE, PFS_LOADER_REV, PFS_SOURCES, PROVIDER_SOURCE, PSPS_SOURCE, ZIP_LOADER_REV, ZIP_SOURCE, type PfsSource } from "../lib/cms/sources";
 
 const deploy = process.argv.includes("--deploy");
 const log = (m: string) => console.log(`[db] ${m}`);
@@ -135,7 +135,7 @@ async function loadPfs(db: Client, s: PfsSource): Promise<number> {
   // A different factor means CMS changed the rates or we misread the file.
   const visit = rows.find((r) => r.hcpcs === "99213" && r.modifier === "");
   const want = EXPECTED_FILE_CF[s.version];
-  if (!visit || +visit.cf !== +want.standard || visit.qp === null || +visit.qp !== +want.qp)
+  if (!visit || +visit.cf !== +want.standard || (visit.qp === null ? null : +visit.qp) !== (want.qp === null ? null : +want.qp))
     throw new Error(`${s.version}: expected conversion factors ${want.standard}/${want.qp}, file has ${visit?.cf}/${visit?.qp}`);
   log(`${s.version} check, 99213: work ${visit.work}, office PE ${visit.nonFacPe}, MP ${visit.mp}, CF ${visit.cf}/${visit.qp}`);
 
@@ -209,11 +209,19 @@ async function main() {
     await db.query(readFileSync("db/schema.sql", "utf8"));
     for (const s of PFS_SOURCES)
       await db.query(
-        `INSERT INTO pfs_release (source_version, effective_quarter, effective_from, effective_to, work_gpci_floor, adjustment_note)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        `INSERT INTO pfs_release (source_version, effective_quarter, effective_from, effective_to, work_gpci_floor, adjustment_note, compare_year, early_cf)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (source_version) DO UPDATE SET effective_quarter = $2, effective_from = $3, effective_to = $4,
-           work_gpci_floor = $5, adjustment_note = $6`,
-        [s.version, s.quarter, s.from, s.to, s.workGpciFloor, s.note],
+           work_gpci_floor = $5, adjustment_note = $6, compare_year = $7, early_cf = $8`,
+        [s.version, s.quarter, s.from, s.to, s.workGpciFloor, s.note, s.compareYear ?? null, s.earlyCf ?? null],
+      );
+    // Live sources hold no rows here, only which release the app should ask for.
+    for (const s of [{ ...PROVIDER_SOURCE }, { ...NPPES_SOURCE, uuid: null }])
+      await db.query(
+        `INSERT INTO sync_metadata (dataset_name, source_version, active_cms_uuid, source_url, last_checked_at)
+         VALUES ($1, $2, $3, $4, now())
+         ON CONFLICT (dataset_name) DO UPDATE SET source_version = $2, active_cms_uuid = $3, source_url = $4, last_checked_at = now()`,
+        [s.dataset, s.version, s.uuid, s.url],
       );
     log("schema is up to date");
     if (deploy && process.env.VERCEL_ENV !== "production") return log("not a production build, so data loading was skipped");

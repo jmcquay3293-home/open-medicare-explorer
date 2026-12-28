@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS pfs_release (
   effective_to       date NOT NULL,
   work_gpci_floor    numeric(5,3),
   adjustment_note    text,
+  compare_year       smallint,                    -- set when loaded only to compare with that year of provider data
+  early_cf           numeric(9,4),                -- lower factor in force earlier that year, if it changed
   CHECK (effective_from <= effective_to)
 );
 
@@ -86,6 +88,7 @@ CREATE TABLE IF NOT EXISTS sync_metadata (
 
 -- Upgrades for databases created by an earlier version.
 ALTER TABLE pfs_release DROP COLUMN IF EXISTS cf_multiplier, DROP COLUMN IF EXISTS qp_cf_multiplier;
+ALTER TABLE pfs_release ADD COLUMN IF NOT EXISTS compare_year smallint, ADD COLUMN IF NOT EXISTS early_cf numeric(9,4);
 ALTER TABLE pfs_rvu
   ADD COLUMN IF NOT EXISTS qp_opps_non_fac_pe_rvu numeric(9,2),
   ADD COLUMN IF NOT EXISTS qp_opps_fac_pe_rvu numeric(9,2),
