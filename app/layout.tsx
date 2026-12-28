@@ -1,0 +1,42 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { GeistSans } from "geist/font/sans";
+import { GeistMono } from "geist/font/mono";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: { default: "Open Medicare Explorer", template: "%s | Open Medicare Explorer" },
+  description: "Look up what Medicare pays for a CPT or HCPCS code, see the math, and check national denial rates.",
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`}>
+      <body className="flex min-h-dvh flex-col font-sans antialiased">
+        <header className="border-b bg-card">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+            <Link href="/" className="font-semibold">Open Medicare Explorer</Link>
+            <nav aria-label="Main" className="flex gap-5 text-sm">
+              <Link href="/" className="hover:underline">Calculator</Link>
+              <Link href="/methodology" className="hover:underline">Methodology</Link>
+              <a href="https://github.com/jmcquay3293-home/open-medicare-explorer" className="hover:underline">Source code</a>
+            </nav>
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
+        <footer className="border-t text-xs leading-relaxed text-muted-foreground">
+          <div className="mx-auto max-w-5xl space-y-1 px-4 py-6"><Disclaimers /></div>
+        </footer>
+      </body>
+    </html>
+  );
+}
+
+function Disclaimers() {
+  return (
+    <>
+      <p>For information and research only. This is not medical, coding, billing or legal advice.</p>
+      <p>Uses CMS public datasets and Medicare short descriptors only, with no AMA CPT long descriptions. CPT is a registered trademark of the American Medical Association, which holds the copyright in CPT codes and descriptions. Not affiliated with CMS or the AMA.</p>
+    </>
+  );
+}

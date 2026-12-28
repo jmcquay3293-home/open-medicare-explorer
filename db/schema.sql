@@ -1,0 +1,83 @@
+-- Open Medicare Explorer schema. Safe to run repeatedly.
+
+-- One row per CMS fee schedule release. Rates depend on the date of service,
+-- and Congress can change them after CMS publishes a file, so both live here.
+CREATE TABLE IF NOT EXISTS pfs_release (
+  source_version     text PRIMARY KEY,            -- e.g. RVU26D
+  effective_quarter  text NOT NULL,               -- e.g. 2026Q4
+  effective_from     date NOT NULL,
+  effective_to       date NOT NULL,
+  cf_multiplier      numeric(9,6) NOT NULL DEFAULT 1,  -- by-law increase not in the CMS file
+  qp_cf_multiplier   numeric(9,6) NOT NULL DEFAULT 1,
+  work_gpci_floor    numeric(5,3),
+  adjustment_note    text,
+  CHECK (effective_from <= effective_to)
+);
+
+CREATE TABLE IF NOT EXISTS pfs_rvu (
+  source_version       text NOT NULL REFERENCES pfs_release ON DELETE CASCADE,
+  hcpcs_code           text NOT NULL,
+  modifier             text NOT NULL DEFAULT '',
+  short_desc           text NOT NULL,
+  status_code          text NOT NULL,             -- only A, R and T are priced by RVUs
+  work_rvu             numeric(9,2) NOT NULL,
+  non_fac_pe_rvu       numeric(9,2) NOT NULL,
+  fac_pe_rvu           numeric(9,2) NOT NULL,
+  mp_rvu               numeric(9,2) NOT NULL,
+  non_fac_na           boolean NOT NULL DEFAULT false,
+  fac_na               boolean NOT NULL DEFAULT false,
+  bilat_ind            text NOT NULL DEFAULT '',
+  global_days          text NOT NULL DEFAULT '',
+  conversion_factor    numeric(9,4) NOT NULL,
+  qp_conversion_factor numeric(9,4),              -- null: no separate QP rate
+  opps_non_fac_pe_rvu  numeric(9,2),              -- imaging cap inputs
+  opps_fac_pe_rvu      numeric(9,2),
+  opps_mp_rvu          numeric(9,2),
+  effective_quarter    text NOT NULL,
+  PRIMARY KEY (source_version, hcpcs_code, modifier)
+);
+
+CREATE TABLE IF NOT EXISTS pfs_gpci (
+  source_version text NOT NULL REFERENCES pfs_release ON DELETE CASCADE,
+  carrier        text NOT NULL,
+  locality       text NOT NULL,
+  state          text NOT NULL,
+  locality_name  text NOT NULL,
+  work_gpci      numeric(6,3) NOT NULL,           -- as published, before any floor
+  pe_gpci        numeric(6,3) NOT NULL,
+  mp_gpci        numeric(6,3) NOT NULL,
+  PRIMARY KEY (source_version, carrier, locality)
+);
+
+CREATE TABLE IF NOT EXISTS zip_locality (
+  zip      text NOT NULL,
+  carrier  text NOT NULL,
+  locality text NOT NULL,
+  state    text NOT NULL,
+  PRIMARY KEY (zip, carrier, locality)
+);
+
+-- National totals. CMS hides small counts, so the hidden part is tracked
+-- separately and is never treated as zero.
+CREATE TABLE IF NOT EXISTS psps_summary (
+  hcpcs_code            text NOT NULL,
+  modifier              text NOT NULL DEFAULT '',
+  provider_specialty_cd text NOT NULL,
+  data_year             smallint NOT NULL,
+  submitted_service_cnt bigint NOT NULL,          -- visible counts only
+  denied_services_cnt   bigint NOT NULL,          -- visible counts only
+  denied_hidden_max     bigint NOT NULL,          -- most that hidden denials could add
+  hidden_volume_rows    integer NOT NULL,         -- source rows whose volume is hidden
+  nch_payment_amt       numeric(16,2) NOT NULL,
+  PRIMARY KEY (hcpcs_code, modifier, provider_specialty_cd, data_year)
+);
+
+CREATE TABLE IF NOT EXISTS sync_metadata (
+  dataset_name    text PRIMARY KEY,
+  source_version  text,
+  active_cms_uuid text,
+  source_url      text,
+  row_count       integer,
+  last_checked_at timestamptz,
+  last_updated_at timestamptz
+);

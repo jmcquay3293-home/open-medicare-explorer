@@ -1,0 +1,36 @@
+# Open Medicare Explorer
+
+Look up what Medicare pays for a CPT or HCPCS code, see every step of the math, and check how often Medicare denies it nationally. The plan and roadmap are in [PROJECT.md](PROJECT.md).
+
+**Status:** Phase 1, the fee and denial calculator.
+
+## Run it on your computer
+
+1. Install [Node.js](https://nodejs.org) 22 or newer.
+2. Copy `.env.example` to `.env.local` and fill in both database URLs from Neon.
+3. Run:
+
+```bash
+npm install
+npm run db:setup   # creates the tables and downloads the CMS files
+npm run dev        # opens at http://localhost:3000
+```
+
+`npm test` checks the payment math and the CMS file parsers.
+
+## How it fits together
+
+| Path | What it does |
+| --- | --- |
+| `lib/pfs/payment.ts` | The payment formula, in exact decimal arithmetic |
+| `lib/cms/sources.ts` | Which CMS releases are loaded, and rate changes made by law |
+| `lib/cms/parse.ts` | Reads the CMS files, and stops if the numbers do not add up |
+| `db/schema.sql` | Database tables |
+| `scripts/db-setup.ts` | Creates tables and loads data. Vercel runs it on every production build and it skips anything already loaded |
+| `/api/health` | Shows whether the database is connected and what is loaded |
+
+## License and data
+
+The code is under the [MIT License](LICENSE). That license does not cover the CMS data. CPT codes and descriptions are copyright American Medical Association, so CMS data files are never committed here.
+
+For information and research only. This is not medical, coding, billing or legal advice.
