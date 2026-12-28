@@ -38,7 +38,7 @@ export function toProvider(r: RawResult): Provider {
   for (const t of r.taxonomies ?? []) {
     const code = text(t.code), had = specialties.get(code);
     if (had) { had.primary ||= !!t.primary; if (t.state && !had.states.includes(t.state)) had.states.push(t.state); }
-    else specialties.set(code, { name: text(t.desc) || code, code, primary: !!t.primary, states: t.state ? [t.state] : [] });
+    else specialties.set(code, { name: text(t.desc) || `Specialty code ${code}`, code, primary: !!t.primary, states: t.state ? [t.state] : [] });
   }
   return {
     npi: String(r.number), kind: individual ? "individual" : "organization",

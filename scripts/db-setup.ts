@@ -150,13 +150,13 @@ async function loadPfs(db: Client, s: PfsSource): Promise<number> {
   await insertAll(db, "pfs_rvu", {
     source_version: "text", hcpcs_code: "text", modifier: "text", short_desc: "text", status_code: "text",
     work_rvu: "numeric", non_fac_pe_rvu: "numeric", fac_pe_rvu: "numeric", mp_rvu: "numeric",
-    non_fac_na: "boolean", fac_na: "boolean", bilat_ind: "text", global_days: "text",
+    non_fac_na: "boolean", fac_na: "boolean", bilat_ind: "text", global_days: "text", mult_ind: "text",
     conversion_factor: "numeric", qp_conversion_factor: "numeric",
     opps_non_fac_pe_rvu: "numeric", opps_fac_pe_rvu: "numeric", opps_mp_rvu: "numeric",
     qp_opps_non_fac_pe_rvu: "numeric", qp_opps_fac_pe_rvu: "numeric", qp_opps_mp_rvu: "numeric", effective_quarter: "text",
   }, rows.map((r) => [
     s.version, r.hcpcs, r.modifier, r.desc, r.status, r.work, r.nonFacPe, r.facPe, r.mp, r.nonFacNa, r.facNa,
-    r.bilat, r.globalDays, r.cf, r.qp, r.opps?.nonFacPe ?? null, r.opps?.facPe ?? null, r.opps?.mp ?? null,
+    r.bilat, r.globalDays, r.mult, r.cf, r.qp, r.opps?.nonFacPe ?? null, r.opps?.facPe ?? null, r.opps?.mp ?? null,
     r.qpOpps?.nonFacPe ?? null, r.qpOpps?.facPe ?? null, r.qpOpps?.mp ?? null, s.quarter,
   ]));
   await insertAll(db, "pfs_gpci", {

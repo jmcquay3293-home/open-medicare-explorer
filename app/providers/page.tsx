@@ -56,7 +56,7 @@ async function Results({ q, digits, state }: { q: string; digits: string; state:
         {found.providers.map((r) => (
           <li key={r.npi}>
             <Link href={`/providers/${r.npi}`} prefetch={false} className="grid gap-x-6 gap-y-0.5 py-3 hover:bg-accent sm:grid-cols-[1fr_1fr_auto] sm:px-2">
-              <span className="font-medium">{r.name}{r.credential && `, ${r.credential}`}</span>
+              <span><span className="font-medium">{r.name}{r.credential && `, ${r.credential}`}</span>{r.otherNames.length > 0 && <span className="block text-sm text-muted-foreground">Also known as {r.otherNames.slice(0, 2).join("; ")}</span>}</span>
               <span className="text-sm text-muted-foreground">{[r.specialties[0]?.name, r.locations[0] && `${r.locations[0].city}, ${r.locations[0].state}`].filter(Boolean).join(" · ")}</span>
               <span className="num text-sm text-muted-foreground">{r.npi}</span>
             </Link>

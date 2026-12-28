@@ -52,7 +52,7 @@ function optional(heads: string[], re: RegExp): number {
 export interface RvuRow {
   hcpcs: string; modifier: string; desc: string; status: string;
   work: string; nonFacPe: string; facPe: string; mp: string;
-  nonFacNa: boolean; facNa: boolean; bilat: string; globalDays: string;
+  nonFacNa: boolean; facNa: boolean; bilat: string; globalDays: string; mult: string;
   cf: string; qpCf: string | null;
   opps: OppsRvus | null; qpOpps: OppsRvus | null;
 }
@@ -73,6 +73,7 @@ export function parseRvu(text: string): { rows: RvuRow[]; headers: string[] } {
     nfTotal: column(heads, /NON-?FAC(ILITY)? TOTAL$/, "non-facility total"),
     facTotal: column(heads, /^(?!.*NON).*FAC(ILITY)? TOTAL$/, "facility total"),
     glob: column(heads, /GLOB(AL)? DAYS$/, "global days"),
+    mult: column(heads, /MULT(IPLE)? PROC(EDURE)?$/, "multiple procedure"),
     bilat: column(heads, /BILAT(ERAL)? SURG(ERY)?$/, "bilateral"),
     cf: column(heads, /^(?!.*(QPP|QP |QUALIFYING)).*CONV(ERSION)? FACTOR$/, "conversion factor"),
     qpCf: optional(heads, /(QPP|QP |QUALIFYING).*CONV(ERSION)? FACTOR/),
@@ -108,7 +109,7 @@ export function parseRvu(text: string): { rows: RvuRow[]; headers: string[] } {
       facPe: decimal(r[c.facPe], "facility PE"), mp: decimal(r[c.mp], "MP RVU"),
       nonFacNa: c.nfNa >= 0 && clean(r[c.nfNa]).toUpperCase() === "NA",
       facNa: c.facNa >= 0 && clean(r[c.facNa]).toUpperCase() === "NA",
-      bilat: clean(r[c.bilat]), globalDays: clean(r[c.glob]),
+      bilat: clean(r[c.bilat]), globalDays: clean(r[c.glob]), mult: clean(r[c.mult]),
       cf: decimal(r[c.cf], "conversion factor"), qpCf: opt(r, c.qpCf, "QP conversion factor"),
       opps: oppsOf(r, oppsCols), qpOpps: oppsOf(r, qpOppsCols),
     };

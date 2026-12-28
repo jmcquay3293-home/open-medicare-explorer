@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PriceableRvu } from "../lib/pfs/price";
 import { isValidNpi, splitName } from "../lib/providers/npi";
-import { paymentShare, reconcile } from "../lib/providers/reconcile";
+import { paymentShare, reconcile, type ComparableRvu } from "../lib/providers/reconcile";
 
 vi.mock("server-only", () => ({}));
 const { toProvider } = await import("../lib/providers/nppes");
@@ -49,26 +48,41 @@ describe("Medicare billing rows", () => {
 });
 
 describe("reconcile", () => {
-  const rvu = (work: string, pe: string, mp: string, status = "A"): PriceableRvu => ({
-    status_code: status, work_rvu: work, non_fac_pe_rvu: pe, fac_pe_rvu: pe, mp_rvu: mp, conversion_factor: "33.2875", qp_conversion_factor: null,
-    opps_non_fac_pe_rvu: "0", opps_fac_pe_rvu: "0", opps_mp_rvu: "0", qp_opps_non_fac_pe_rvu: null, qp_opps_fac_pe_rvu: null, qp_opps_mp_rvu: null,
+  const rvu = (work: string, pe: string, mp: string, more: Partial<ComparableRvu> = {}): ComparableRvu => ({
+    status_code: "A", mult_ind: "0", work_rvu: work, non_fac_pe_rvu: pe, fac_pe_rvu: pe, mp_rvu: mp, conversion_factor: "33.2875", qp_conversion_factor: null,
+    opps_non_fac_pe_rvu: "0", opps_fac_pe_rvu: "0", opps_mp_rvu: "0", qp_opps_non_fac_pe_rvu: null, qp_opps_fac_pe_rvu: null, qp_opps_mp_rvu: null, ...more,
   });
-  const place = { work_gpci: "1.000", pe_gpci: "1.000", mp_gpci: "1.000" };
-  const scan = new Map([["", rvu("2", "8", "0")], ["26", rvu("2", "1", "0")], ["TC", rvu("0", "7", "0")]]);
+  const at = (n: string) => ({ work_gpci: n, pe_gpci: n, mp_gpci: n });
+  const scan = new Map([["", rvu("2", "8", "0", { mult_ind: "4" })], ["26", rvu("2", "1", "0", { mult_ind: "4" })], ["TC", rvu("0", "7", "0", { mult_ind: "4" })]]);
+  const visit = new Map([["", rvu("2", "1", "0")]]); // 3 RVUs: 98.23 to 99.86
   const run = (allowed: number, more: Partial<Parameters<typeof reconcile>[0]> = {}) =>
-    reconcile({ allowed, facility: false, drug: false, share: 100, place, workFloor: "1.000", earlyCf: "32.7442", rvus: scan, ...more });
+    reconcile({ allowed, facility: false, drug: false, share: 100, home: at("1.000"), others: [], workFloor: "1.000", earlyCf: "32.7442", rvus: scan, ...more });
 
   it("expects a range, because the 2024 rate changed in March", () => {
-    expect(run(330)).toEqual({ kind: "match", expected: { low: 327.44, high: 332.88 } });
+    expect(run(330)).toEqual({ kind: "match", part: "full", expected: { low: 327.44, high: 332.88 } });
   });
   it("recognizes billing for only one part of a scan", () => {
-    expect(run(99.5).kind).toBe("professional"); // 3 RVUs: 98.23 to 99.86
-    expect(run(231).kind).toBe("technical"); // 7 RVUs: 229.21 to 233.01
+    expect(run(99.5)).toMatchObject({ kind: "match", part: "professional" });
+    expect(run(231)).toMatchObject({ kind: "match", part: "technical" }); // 7 RVUs: 229.21 to 233.01
+  });
+  it("in a facility, compares a scan with the reading only", () => {
+    expect(run(102, { facility: true })).toMatchObject({ kind: "above", part: "professional", expected: { low: 98.23, high: 99.86 } });
   });
   it("measures differences from the nearest end of the range", () => {
-    expect(run(300)).toMatchObject({ kind: "below" });
-    expect((run(300) as { percent: number }).percent).toBeCloseTo(8.38, 1);
-    expect((run(400) as { percent: number }).percent).toBeCloseTo(20.16, 1);
+    expect((run(90, { rvus: visit }) as { percent: number }).percent).toBeCloseTo(8.38, 1);
+    expect((run(120, { rvus: visit }) as { percent: number }).percent).toBeCloseTo(20.17, 1);
+  });
+  it("checks the provider's other locations, then the span between them", () => {
+    const others = [{ name: "VIRGINIA, VA", place: at("1.200") }]; // 117.88 to 119.84
+    expect(run(119, { rvus: visit, others })).toMatchObject({ kind: "elsewhere", area: "VIRGINIA, VA" });
+    expect(run(108, { rvus: visit, others })).toMatchObject({ kind: "between", expected: { low: 98.23, high: 119.84 } });
+    expect(run(130, { rvus: visit, others }).kind).toBe("above");
+  });
+  it("credits the therapy rule only as far as it can go", () => {
+    const therapy = new Map([["", rvu("0.45", "0.40", "0.01", { mult_ind: "5" })]]); // full 28.16, half PE 21.61
+    expect(run(24, { rvus: therapy })).toMatchObject({ kind: "below", reduced: true });
+    expect(run(19, { rvus: therapy })).toMatchObject({ kind: "below", reduced: false });
+    expect(run(90, { rvus: visit })).toMatchObject({ kind: "below", reduced: false });
   });
   it("applies the 85% rate for nurse practitioners", () => {
     expect(paymentShare("Nurse Practitioner")).toBe(85);
@@ -77,7 +91,7 @@ describe("reconcile", () => {
   it("explains why there is no comparison instead of guessing", () => {
     expect(run(10, { drug: true })).toEqual({ kind: "none", reason: "Drug, priced separately" });
     expect(run(10, { rvus: new Map() }).kind).toBe("none");
-    expect(run(10, { place: null }).kind).toBe("none");
-    expect(run(10, { rvus: new Map([["", rvu("0", "0", "0", "X")]]) })).toEqual({ kind: "none", reason: "Paid under another schedule" });
+    expect(run(10, { home: null }).kind).toBe("none");
+    expect(run(10, { rvus: new Map([["", rvu("0", "0", "0", { status_code: "X" })]]) })).toEqual({ kind: "none", reason: "Paid under another schedule" });
   });
 });

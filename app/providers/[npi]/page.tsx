@@ -77,7 +77,8 @@ function BillingSection({ npi, b, all }: { npi: string; b: Billing; all: boolean
   const shown = all ? b.rows : b.rows.slice(0, FIRST);
   const total = b.rows.reduce((s, r) => s + r.services * r.avgAllowed, 0);
   const priced = b.rows.filter((r) => r.verdict.kind !== "none");
-  const matched = priced.filter((r) => r.verdict.kind !== "below" && r.verdict.kind !== "above");
+  const matched = priced.filter((r) => ["match", "elsewhere", "between"].includes(r.verdict.kind)).length;
+  const reduced = priced.filter((r) => r.verdict.kind === "below" && r.verdict.reduced).length;
   return (
     <section aria-labelledby="billing">
       <h2 id="billing" className="text-lg font-semibold">Original Medicare billing, {b.year}</h2>
@@ -85,11 +86,12 @@ function BillingSection({ npi, b, all }: { npi: string; b: Billing; all: boolean
       <dl className="num mt-4 flex flex-wrap gap-x-12 gap-y-4">
         <div><dt className="text-sm text-muted-foreground">Total allowed</dt><dd className="text-2xl font-semibold">{dollars(total)}</dd></div>
         <div><dt className="text-sm text-muted-foreground">Services</dt><dd className="text-2xl">{count(b.rows.reduce((s, r) => s + r.services, 0))}</dd></div>
-        {priced.length > 0 && <div><dt className="text-sm text-muted-foreground">Rows matching the fee schedule</dt><dd className="text-2xl">{matched.length} of {priced.length}</dd></div>}
+        {priced.length > 0 && <div><dt className="text-sm text-muted-foreground">Comparable rows that fit Medicare&apos;s rates</dt><dd className="text-2xl">{matched + reduced} of {priced.length}</dd></div>}
       </dl>
       <div className="mt-4 max-w-3xl space-y-1 text-sm text-muted-foreground">
         <p>Average allowed amounts are compared with the {b.year} fee schedule for the same place and setting.{b.share !== 100 && ` Medicare pays this profession ${b.share}% of that schedule, and the expected amounts reflect it.`}</p>
-        <p>A difference is not a sign of an error. Same-day reductions, assistants, both-sides procedures and work in another area all move the average, and this data does not show them.</p>
+        {reduced > 0 && <p>{reduced} of those {reduced === 1 ? "is" : "are"} lower but fit Medicare&apos;s rule that pays less when several services share a day.</p>}
+        <p>A difference is not a sign of an error. Assistants, both-sides procedures and shared visits also move the average, and this data does not show them.</p>
         <p>CMS leaves out services given to 10 or fewer patients, so totals run low.{b.use.truncated && " This provider has more rows than one request returns, so the list is incomplete."}</p>
         {!b.use.participating && <p>This provider was non-participating, which lowers Medicare&apos;s schedule by 5%. The expected amounts reflect that.</p>}
       </div>
@@ -113,7 +115,7 @@ function ServiceLine({ r, zip }: { r: AuditRow; zip: string }) {
       <TableCell className="text-right">{money(r.avgCharge)}</TableCell>
       <TableCell className="text-right">{money(r.avgAllowed)}</TableCell>
       <TableCell className="text-right">{r.verdict.kind === "none" ? "" : range(r.verdict.expected)}</TableCell>
-      <TableCell>{verdictText(r.verdict)}</TableCell>
+      <TableCell className="max-w-56">{verdictText(r.verdict)}</TableCell>
       <TableCell className="pr-0 text-right">{r.denial ? rate(r.denial) : "Not published"}</TableCell>
     </TableRow>
   );
@@ -127,13 +129,15 @@ function rate({ low, high }: { low: number; high: number }) {
   const [a, z] = [low.toFixed(1), high.toFixed(1)];
   return a === z ? `${a}%` : `${a}% to ${z}%`;
 }
+const PART = { full: "", professional: " for the professional part (26)", technical: " for the technical part (TC)" };
 function verdictText(v: Verdict) {
   switch (v.kind) {
-    case "match": return "Matches";
-    case "professional": return "Matches the professional part (26)";
-    case "technical": return "Matches the technical part (TC)";
-    case "below": return `${v.percent.toFixed(0)}% below`;
-    case "above": return `${v.percent.toFixed(0)}% above`;
+    case "match": return `Matches${PART[v.part]}`;
+    case "elsewhere": return `Matches ${v.area}${PART[v.part]}`;
+    case "between": return `Between the rates where this provider works${PART[v.part]}`;
+    case "below": return `${percent(v.percent)} below${PART[v.part]}${v.reduced ? ", fits the same-day reduction" : ""}`;
+    case "above": return `${percent(v.percent)} above${PART[v.part]}`;
     case "none": return <span className="text-muted-foreground">{v.reason}</span>;
   }
 }
+const percent = (n: number) => `${Math.max(1, Math.round(n))}%`;

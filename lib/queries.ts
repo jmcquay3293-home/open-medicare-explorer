@@ -8,7 +8,7 @@ export interface Release {
 }
 export interface Rvu extends PriceableRvu {
   hcpcs_code: string; modifier: string; short_desc: string;
-  non_fac_na: boolean; fac_na: boolean; bilat_ind: string; global_days: string;
+  non_fac_na: boolean; fac_na: boolean; bilat_ind: string; global_days: string; mult_ind: string;
 }
 export interface Locality {
   carrier: string; locality: string; state: string; locality_name: string;
@@ -66,11 +66,12 @@ export async function getCompareRelease(year: number): Promise<CompareRelease | 
 export const getRvusForCodes = (version: string, codes: string[]) =>
   query<Rvu>("SELECT * FROM pfs_rvu WHERE source_version = $1 AND hcpcs_code = ANY($2)", [version, codes]);
 
-export async function getZipLocality(version: string, zip: string): Promise<Locality | null> {
-  const rows = await query<Locality>(
-    `SELECT g.* FROM zip_locality z JOIN pfs_gpci g ON g.carrier = z.carrier AND g.locality = z.locality
-     WHERE z.zip = $1 AND g.source_version = $2`, [zip, version]);
-  return rows.length === 1 ? rows[0] : null;
+/** Payment areas by ZIP. A ZIP that CMS's file does not know is simply absent. */
+export async function getZipLocalities(version: string, zips: string[]): Promise<Map<string, Locality>> {
+  const rows = await query<Locality & { zip: string }>(
+    `SELECT z.zip, g.* FROM zip_locality z JOIN pfs_gpci g ON g.carrier = z.carrier AND g.locality = z.locality
+     WHERE z.zip = ANY($1) AND g.source_version = $2`, [zips, version]);
+  return new Map(rows.map((r) => [r.zip, r]));
 }
 
 export const getVolumeForCodes = (codes: string[]) =>

@@ -57,10 +57,12 @@ export default async function Methodology() {
         <p>Provider profiles come live from the NPPES registry. Billing comes live from CMS&apos;s Medicare Physician &amp; Other Practitioners data, which currently covers 2024.</p>
         <ul className="list-disc space-y-2 pl-5">
           <li><strong>Same-year rates.</strong> A provider&apos;s 2024 average is compared with the 2024 fee schedule, not today&apos;s. Medicare&apos;s rate rose from $32.7442 to $33.2875 per RVU on March 9, 2024, so the expected amount is a range. An average within 1% of the range counts as a match.</li>
-          <li><strong>Location.</strong> The payment area comes from the ZIP code in the billing data. A provider who also works in another area can differ for that reason alone.</li>
+          <li><strong>Location.</strong> The payment area comes from the ZIP code in the billing data. If the average does not fit there, it is checked against the other practice locations in the registry, and against the span between them.</li>
+          <li><strong>Scans and tests.</strong> Many have a professional part (26, the reading) and a technical part (TC, the equipment and staff). In a facility, the average is compared with the professional part only, because Medicare pays the facility for the rest.</li>
+          <li><strong>Same-day reductions.</strong> Medicare pays less when some services share a day. For therapy, the practice expense is halved after the first unit. For imaging, later scans get 95% of the professional part and 50% of the technical part. Other surgery is paid at 50%, and some heart and eye tests at 75% or 80% of the technical part. A lower average is marked as fitting only when the rule for that code could explain it. That shows it is possible, not that it happened.</li>
           <li><strong>Profession.</strong> The expected amount is 85% of the fee schedule for nurse practitioners, physician assistants, clinical nurse specialists and dietitians, and 75% for clinical social workers, counselors and marriage and family therapists. It is another 5% lower for providers who do not participate in Medicare.</li>
           <li><strong>Missing services.</strong> CMS leaves out any service a provider gave to 10 or fewer Medicare patients, so totals run low. Medicare Advantage and private insurance are not in this data.</li>
-          <li><strong>A difference is not an error.</strong> The data does not show modifiers. Same-day therapy or surgery reductions, assistants, both-sides procedures and split billing all move the average.</li>
+          <li><strong>A difference is not an error.</strong> The data does not show modifiers. Assistants, both-sides procedures and visits shared between a doctor and a nurse practitioner all move the average.</li>
           <li><strong>Denials.</strong> The denial rate is national for the code. CMS does not publish denials for individual providers.</li>
         </ul>
       </section>

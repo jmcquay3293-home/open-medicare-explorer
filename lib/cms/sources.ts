@@ -3,7 +3,7 @@
  * Phase 4's sync job will watch for newer ones.
  */
 /** Raise this when RVU or GPCI parsing changes, so data already loaded is loaded again. */
-export const PFS_LOADER_REV = 2;
+export const PFS_LOADER_REV = 3;
 /** The same, for the ZIP file. */
 export const ZIP_LOADER_REV = 2;
 

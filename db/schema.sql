@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS pfs_rvu (
   fac_na               boolean NOT NULL DEFAULT false,
   bilat_ind            text NOT NULL DEFAULT '',
   global_days          text NOT NULL DEFAULT '',
+  mult_ind             text NOT NULL DEFAULT '',  -- which same-day reduction rule applies
   conversion_factor    numeric(9,4) NOT NULL,
   qp_conversion_factor numeric(9,4),              -- null: no separate QP rate
   opps_non_fac_pe_rvu  numeric(9,2),              -- imaging cap inputs
@@ -90,6 +91,7 @@ CREATE TABLE IF NOT EXISTS sync_metadata (
 ALTER TABLE pfs_release DROP COLUMN IF EXISTS cf_multiplier, DROP COLUMN IF EXISTS qp_cf_multiplier;
 ALTER TABLE pfs_release ADD COLUMN IF NOT EXISTS compare_year smallint, ADD COLUMN IF NOT EXISTS early_cf numeric(9,4);
 ALTER TABLE pfs_rvu
+  ADD COLUMN IF NOT EXISTS mult_ind text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS qp_opps_non_fac_pe_rvu numeric(9,2),
   ADD COLUMN IF NOT EXISTS qp_opps_fac_pe_rvu numeric(9,2),
   ADD COLUMN IF NOT EXISTS qp_opps_mp_rvu numeric(9,2);
