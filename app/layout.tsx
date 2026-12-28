@@ -36,7 +36,8 @@ function Disclaimers() {
   return (
     <>
       <p>For information and research only. This is not medical, coding, billing or legal advice.</p>
-      <p>Uses CMS public datasets and Medicare short descriptors only, with no AMA CPT long descriptions. CPT is a registered trademark of the American Medical Association, which holds the copyright in CPT codes and descriptions. Not affiliated with CMS or the AMA.</p>
+      <p>CPT codes, descriptions and other CPT data are the property of the American Medical Association (AMA) and are copyright AMA. All rights reserved. CPT is a registered trademark of the AMA.</p>
+      <p>RVUs, conversion factors and fees come from the Centers for Medicare &amp; Medicaid Services (CMS). They are not part of CPT, and the AMA does not set or recommend them. This site shows Medicare short descriptors only, not CPT long descriptions. It is a personal project, not affiliated with or endorsed by the AMA or CMS.</p>
     </>
   );
 }

@@ -31,6 +31,10 @@ npm run dev        # opens at http://localhost:3000
 
 ## License and data
 
-The code is under the [MIT License](LICENSE). That license does not cover the CMS data. CPT codes and descriptions are copyright American Medical Association, so CMS data files are never committed here.
+The code is under the [MIT License](LICENSE). That license covers the code only.
+
+CPT codes, descriptions and other CPT data are the property of the American Medical Association (AMA) and are copyright AMA. All rights reserved. CPT is a registered trademark of the AMA. Nothing here grants any right to use CPT, and anyone who runs their own copy is responsible for getting any license they need. CMS data files contain CPT, so they are never committed here.
+
+This is a personal project, not affiliated with or endorsed by the AMA or CMS.
 
 For information and research only. This is not medical, coding, billing or legal advice.
