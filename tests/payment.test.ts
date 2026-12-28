@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyWorkFloor, calculatePayment, toFixedPoint } from "../lib/pfs/payment";
+import { priceCode, type PriceableRvu } from "../lib/pfs/price";
 import { bilateralRule, denialRate, isPayable } from "../lib/pfs/rules";
 
 const base = { workRvu: "1.30", peRvu: "1.46", mpRvu: "0.09", workGpci: "1.000", peGpci: "1.000", mpGpci: "1.000", conversionFactor: "33.4009" };
@@ -60,5 +61,23 @@ describe("rules", () => {
     expect(range.low).toBeCloseTo(5);
     expect(range.high).toBeCloseTo(7);
     expect(denialRate({ submitted: 0, denied: 0, deniedHiddenMax: 0, hiddenVolumeRows: 3 })).toBeNull();
+  });
+});
+
+describe("priceCode", () => {
+  const rvu: PriceableRvu = {
+    status_code: "A", work_rvu: "1.30", non_fac_pe_rvu: "1.46", fac_pe_rvu: "0.33", mp_rvu: "0.09", conversion_factor: "33.4009", qp_conversion_factor: "33.5675",
+    opps_non_fac_pe_rvu: "0.00", opps_fac_pe_rvu: "0.00", opps_mp_rvu: "0.00", qp_opps_non_fac_pe_rvu: "0.00", qp_opps_fac_pe_rvu: "0.00", qp_opps_mp_rvu: "0.00",
+  };
+  const national = { facility: false, qp: false, workFloor: "1.000", place: null };
+  it("uses the right practice expense and conversion factor", () => {
+    expect(priceCode(rvu, national).payment?.allowed).toBe("95.19");
+    expect(priceCode(rvu, { ...national, facility: true }).payment?.allowed).toBe("57.45"); // 1.72 x 33.4009
+    expect(priceCode(rvu, { ...national, qp: true }).payment?.allowed).toBe("95.67"); // 2.85 x 33.5675
+  });
+  it("never shows a payable code with no RVUs as $0", () => {
+    const p = priceCode({ ...rvu, status_code: "R", work_rvu: "0.00", non_fac_pe_rvu: "0.00", mp_rvu: "0.00" }, national);
+    expect(p.payment).toBeNull();
+    expect(p.notPriced).toMatch(/regional Medicare contractor/);
   });
 });

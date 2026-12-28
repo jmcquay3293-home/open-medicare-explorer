@@ -11,6 +11,7 @@ import { Readable } from "node:stream";
 import { unzipSync, strFromU8 } from "fflate";
 import { Client } from "pg";
 import { aggregatePsps, parseGpci, parseOppsCap, parseRvu, parseZip5, type GpciRow, type RvuRow } from "../lib/cms/parse";
+import { secureUrl } from "../lib/connection";
 import { applyWorkFloor, calculatePayment } from "../lib/pfs/payment";
 import { isPayable } from "../lib/pfs/rules";
 import { EXPECTED_FILE_CF, PFS_LOADER_REV, PFS_SOURCES, PSPS_SOURCE, ZIP_SOURCE, type PfsSource } from "../lib/cms/sources";
@@ -200,7 +201,7 @@ async function main() {
     if (deploy) return log("DATABASE_URL_UNPOOLED is not set, so database setup was skipped");
     throw new Error("Set DATABASE_URL_UNPOOLED in .env.local first (see .env.example)");
   }
-  const db = new Client({ connectionString: url });
+  const db = new Client({ connectionString: secureUrl(url) });
   await db.connect();
   let failed = 0;
   try {

@@ -38,18 +38,19 @@ export default async function Methodology() {
           <li><strong>January to March 2027.</strong> A law signed December 12, 2026 (H.R. 1520) raised rates by 2.365%, or 1.864% for qualifying participants, through March 31. The CMS file loaded here already includes the increase.</li>
           <li><strong>Work GPCI floor.</strong> While the law sets a floor of 1.0, a lower published index is raised to it.</li>
           <li><strong>Imaging cap.</strong> Some imaging is paid at the lower of the formula and the hospital outpatient rate. The cap uses the outpatient RVUs in the CMS file.</li>
-          <li><strong>Codes without a price.</strong> Only status A, R and T codes are priced by this formula. For others, the page explains why instead of showing $0.</li>
+          <li><strong>Codes without a price.</strong> Only status A, R and T codes are priced by this formula. About 1,000 of those have no RVUs, so regional contractors price them. For every code without a price, the page explains why instead of showing $0.</li>
         </ul>
       </section>
       <section className="space-y-3">
         <H>Denial rate</H>
         <p className="overflow-x-auto rounded-md bg-muted p-4 font-mono text-sm">Denial rate = Services denied ÷ Services submitted</p>
         <p>The counts come from CMS&apos;s national Physician/Supplier Procedure Summary for Original Medicare. CMS hides counts of 10 or fewer. Hidden counts are never treated as zero: the low end of the range assumes hidden denials are 0, and the high end assumes each is as large as it could be, up to 10.</p>
-        <p>These are services, not claims. A denied service may be resubmitted and paid, and the data does not give the reason for denial.</p>
+        <p>Some groups are so small that CMS hides their volume too. They are left out completely, so the range describes the services counted, not every service billed.</p>
+        <p>These are services, not claims. A denied service may be resubmitted and paid, and the data does not give the reason for denial. Some denials are expected: providers use modifier GY to bill services they know Medicare never covers, often so another insurer will pay.</p>
       </section>
       <section className="space-y-3">
         <H>What is not included</H>
-        <p>Medicare Advantage rates, sequestration, the deductible, quality program adjustments, reductions for multiple procedures, assistant-surgeon and similar modifiers, and anesthesia pricing. A few ZIP codes cross locality lines and need the full ZIP+4 to settle.</p>
+        <p>Medicare Advantage rates, sequestration, the deductible, quality program adjustments, reductions for multiple procedures, assistant-surgeon and similar modifiers, anesthesia pricing, reduced rates for some clinicians (85% for nurse practitioners and physician assistants), and lower therapy payments when several therapy services share a day or an assistant provides the care. A few ZIP codes cross locality lines and need the full ZIP+4 to settle.</p>
       </section>
     </div>
   );

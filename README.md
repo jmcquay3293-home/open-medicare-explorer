@@ -6,7 +6,7 @@ Look up what Medicare pays for a CPT or HCPCS code, see every step of the math, 
 
 ## Run it on your computer
 
-1. Install [Node.js](https://nodejs.org) 22 or newer.
+1. Install [Node.js](https://nodejs.org) 26.
 2. Copy `.env.example` to `.env.local` and fill in both database URLs from Neon.
 3. Run:
 
@@ -16,7 +16,7 @@ npm run db:setup   # creates the tables and downloads the CMS files
 npm run dev        # opens at http://localhost:3000
 ```
 
-`npm test` checks the payment math and the CMS file parsers.
+`npm test` checks the payment math and the CMS file parsers. `npm run verify:prices` compares the loaded data with the prices CMS publishes for every code and locality.
 
 ## How it fits together
 

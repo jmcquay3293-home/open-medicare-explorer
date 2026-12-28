@@ -30,6 +30,7 @@ export default async function CalculatorRoute({ searchParams }: PageProps<"/">) 
       </div>
       {data && data.releases.length > 0 ? (
         <>
+          {data.outdated && <p role="alert" className="rounded-md bg-warning p-4 text-warning-foreground">These rates ended on {day(data.releases.at(-1)!.effective_to)}. Newer Medicare rates have not been loaded yet, so today&apos;s prices may differ.</p>}
           <CalculatorFields form={form} data={data} />
           <div aria-live="polite">
             {data.error && <p role="alert" className="rounded-md bg-warning p-4 text-warning-foreground">{data.error}</p>}
@@ -128,12 +129,14 @@ function Result({ form, r }: { form: CalculatorForm; r: CalculatorResult }) {
               <TableRow className="font-medium"><TableCell colSpan={3}>Total adjusted RVUs</TableCell><TableCell className="pr-0 text-right">{r.payment.totalAdjusted}</TableCell></TableRow>
               <TableRow><TableCell colSpan={3}>× Conversion factor, dollars per RVU</TableCell><TableCell className="pr-0 text-right">${r.cf}</TableCell></TableRow>
               <TableRow className="font-medium"><TableCell colSpan={3}>Formula amount</TableCell><TableCell className="pr-0 text-right">{money(r.payment.formulaAmount)}</TableCell></TableRow>
+              {r.payment.capApplied && <TableRow><TableCell colSpan={3}>Imaging cap (lower, so it applies)</TableCell><TableCell className="pr-0 text-right">{money(r.payment.capAmount!)}</TableCell></TableRow>}
+              {r.percent !== 100 && <TableRow className="font-medium"><TableCell colSpan={3}>× {r.percent}% for both sides</TableCell><TableCell className="pr-0 text-right">{money(r.payment.allowed)}</TableCell></TableRow>}
             </tbody>
           </Table>
           <div className="mt-2 max-w-3xl space-y-1 text-sm text-muted-foreground">
             {floored && <p>The published work index here is {r.place!.work_gpci}. By law it cannot go below {r.release.work_gpci_floor} in this period.</p>}
             {r.release.adjustment_note && <p>{r.release.adjustment_note}</p>}
-            <p>The 80% and 20% split assumes the yearly Part B deductible is already met. It leaves out the 2% federal sequestration cut to Medicare&apos;s share.</p>
+            <p>The 80% and 20% split assumes the yearly Part B deductible is already met. It leaves out the 2% federal sequestration cut to Medicare&apos;s share. Many preventive services, such as the yearly wellness visit, cost the patient nothing: Medicare pays the full allowed amount.</p>
           </div>
         </section>
       )}
@@ -149,7 +152,7 @@ function Result({ form, r }: { form: CalculatorForm; r: CalculatorResult }) {
             </dl>
             <p className="mt-3 max-w-3xl text-sm text-muted-foreground">
               {["26", "TC"].includes(form.modifier) ? `Counts only services billed with ${form.modifier} as the first modifier. ` : "Counts all modifiers except 26 and TC. "}
-              {r.volume.denied_hidden_max > 0 && "CMS hides counts of 10 or fewer, so the denial rate is shown as the range the true figure should fall in. "}
+              {r.volume.denied_hidden_max > 0 && "CMS hides counts of 10 or fewer, so the denial rate is a range for the services counted here. "}
               {r.volume.hidden_rows > 0 && `Groups too small for CMS to publish a volume are left out of the services and rate (${count.format(r.volume.hidden_rows)} here). `}
               A denied service may have been corrected and paid later.
             </p>

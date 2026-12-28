@@ -1,6 +1,7 @@
 import "server-only";
-import { applyWorkFloor, calculatePayment, type PaymentResult } from "./pfs/payment";
-import { bilateralRule, denialRate, explainStatus, isPayable } from "./pfs/rules";
+import type { PaymentResult } from "./pfs/payment";
+import { priceCode } from "./pfs/price";
+import { bilateralRule, denialRate } from "./pfs/rules";
 import { getLocalities, getReleases, getRvus, getVolume, getZip, type Locality, type Release, type Rvu, type Volume } from "./queries";
 
 export interface CalculatorForm {
@@ -19,10 +20,12 @@ export function readForm(p: Record<string, string | string[] | undefined>): Calc
 export interface CalculatorResult {
   release: Release; rvu: Rvu; peRvu: string; place: Locality | null; workGpci: string;
   cf: string; notes: string[]; notPriced: string | null;
-  payment: PaymentResult | null; volume: Volume | null; rate: { low: number; high: number } | null;
+  payment: PaymentResult | null; percent: 100 | 150 | 200; volume: Volume | null; rate: { low: number; high: number } | null;
 }
 export interface CalculatorPage {
   releases: Release[]; release: Release | null; localities: Locality[];
+  /** Set when today is past the last period we have rates for. */
+  outdated: boolean;
   error: string | null; result: CalculatorResult | null;
 }
 
@@ -36,7 +39,8 @@ export async function loadCalculator(form: CalculatorForm): Promise<CalculatorPa
     releases.find((r) => r.effective_from <= today && today <= r.effective_to) ??
     releases.at(-1) ?? null;
   const localities = release ? await getLocalities(release.source_version) : [];
-  const page: CalculatorPage = { releases, release, localities, error: null, result: null };
+  const outdated = releases.length > 0 && today > releases.at(-1)!.effective_to;
+  const page: CalculatorPage = { releases, release, localities, outdated, error: null, result: null };
   const fail = (error: string): CalculatorPage => ({ ...page, error });
 
   if (!form.code || !release) return page;
@@ -67,6 +71,8 @@ export async function loadCalculator(form: CalculatorForm): Promise<CalculatorPa
   if (!rvu) return fail(`${form.code} is only priced with a modifier: ${rows.map((r) => r.modifier).join(", ")}.`);
 
   const notes: string[] = [];
+  if (form.zip && form.locality && `${place!.carrier}-${place!.locality}` !== form.locality)
+    notes.push("This uses the ZIP code. The locality you chose was ignored, because it does not match.");
   let percent: 100 | 150 | 200 = 100;
   if (!exact && form.modifier === "50") {
     const rule = bilateralRule(rvu.bilat_ind);
@@ -77,26 +83,13 @@ export async function loadCalculator(form: CalculatorForm): Promise<CalculatorPa
   }
 
   const facility = form.pos === "facility";
-  const peRvu = facility ? rvu.fac_pe_rvu : rvu.non_fac_pe_rvu;
   if (facility ? rvu.fac_na : rvu.non_fac_na)
     notes.push(`CMS marks this code as rarely or never performed in ${facility ? "a facility" : "an office"}, so this price may not apply.`);
   if (form.qp && !rvu.qp_conversion_factor) notes.push("CMS lists no separate rate for qualifying APM participants for this code.");
 
-  const useQp = form.qp && rvu.qp_conversion_factor !== null;
-  const cf = useQp ? rvu.qp_conversion_factor! : rvu.conversion_factor;
-  const opps = useQp
-    ? { nonFacPe: rvu.qp_opps_non_fac_pe_rvu, facPe: rvu.qp_opps_fac_pe_rvu, mp: rvu.qp_opps_mp_rvu }
-    : { nonFacPe: rvu.opps_non_fac_pe_rvu, facPe: rvu.opps_fac_pe_rvu, mp: rvu.opps_mp_rvu };
-  const workGpci = place ? applyWorkFloor(place.work_gpci, release.work_gpci_floor) : "1.000";
-
-  const payable = isPayable(rvu.status_code);
-  const payment = payable
-    ? calculatePayment({
-        workRvu: rvu.work_rvu, peRvu, mpRvu: rvu.mp_rvu, workGpci,
-        peGpci: place?.pe_gpci ?? "1.000", mpGpci: place?.mp_gpci ?? "1.000", conversionFactor: cf,
-        oppsPeRvu: facility ? opps.facPe : opps.nonFacPe, oppsMpRvu: opps.mp, percent,
-      })
-    : null;
+  const { peRvu, cf, workGpci, payment, notPriced } = priceCode(rvu, {
+    facility, qp: form.qp, percent, place, workFloor: release.work_gpci_floor,
+  });
   if (payment?.capApplied)
     notes.push(`The formula gives $${payment.formulaAmount}, but by law Medicare pays no more for this imaging service than the hospital outpatient rate, $${payment.capAmount}.`);
 
@@ -104,8 +97,7 @@ export async function loadCalculator(form: CalculatorForm): Promise<CalculatorPa
   return {
     ...page,
     result: {
-      release, rvu, peRvu, place, workGpci, cf, notes, payment, volume,
-      notPriced: payable ? null : explainStatus(rvu.status_code),
+      release, rvu, peRvu, place, workGpci, cf, notes, notPriced, payment, volume, percent,
       rate: volume && denialRate({ submitted: volume.submitted, denied: volume.denied, deniedHiddenMax: volume.denied_hidden_max, hiddenVolumeRows: volume.hidden_rows }),
     },
   };

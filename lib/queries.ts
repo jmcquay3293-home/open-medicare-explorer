@@ -1,17 +1,14 @@
 import "server-only";
 import { query } from "./db";
+import type { PriceableRvu } from "./pfs/price";
 
 export interface Release {
   source_version: string; effective_quarter: string; effective_from: string; effective_to: string;
   work_gpci_floor: string | null; adjustment_note: string | null;
 }
-export interface Rvu {
-  hcpcs_code: string; modifier: string; short_desc: string; status_code: string;
-  work_rvu: string; non_fac_pe_rvu: string; fac_pe_rvu: string; mp_rvu: string;
+export interface Rvu extends PriceableRvu {
+  hcpcs_code: string; modifier: string; short_desc: string;
   non_fac_na: boolean; fac_na: boolean; bilat_ind: string; global_days: string;
-  conversion_factor: string; qp_conversion_factor: string | null;
-  opps_non_fac_pe_rvu: string | null; opps_fac_pe_rvu: string | null; opps_mp_rvu: string | null;
-  qp_opps_non_fac_pe_rvu: string | null; qp_opps_fac_pe_rvu: string | null; qp_opps_mp_rvu: string | null;
 }
 export interface Locality {
   carrier: string; locality: string; state: string; locality_name: string;

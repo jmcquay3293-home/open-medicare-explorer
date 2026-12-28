@@ -10,7 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "db:setup": "tsx scripts/db-setup.ts",
-    "db:deploy": "tsx scripts/db-setup.ts --deploy"
+    "db:deploy": "tsx scripts/db-setup.ts --deploy",
+    "verify:prices": "tsx scripts/verify-prices.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
@@ -40,6 +41,6 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=22"
+    "node": "26.x"
   }
 }
