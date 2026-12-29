@@ -20,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Link href="/" className="hover:underline">Calculator</Link>
               <Link href="/providers" className="hover:underline">Providers</Link>
               <Link href="/coding" className="hover:underline">Coding patterns</Link>
+              <Link href="/prospects" className="hover:underline">Prospects</Link>
               <Link href="/methodology" className="hover:underline">Methodology</Link>
               <a href="https://github.com/jmcquay3293-home/open-medicare-explorer" className="hover:underline">Source code</a>
             </nav>

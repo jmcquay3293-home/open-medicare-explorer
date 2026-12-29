@@ -11,6 +11,7 @@
     "test": "vitest run",
     "db:setup": "tsx scripts/db-setup.ts",
     "db:deploy": "tsx scripts/db-setup.ts --deploy",
+    "sync:npi": "tsx scripts/npi-registry.ts",
     "verify:prices": "tsx scripts/verify-prices.ts"
   },
   "dependencies": {
@@ -32,12 +33,14 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/yauzl": "^3.4.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.16",
     "typescript": "^5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yauzl": "^3.4.0"
   },
   "license": "MIT",
   "engines": {

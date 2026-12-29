@@ -16,6 +16,7 @@ import { apiQuery, API_MAX_IN, API_MAX_ROWS, asRows, dataUrl, statsUrl, str, typ
 import { PROFESSIONS } from "../lib/coding/professions";
 import { CODING_COLUMNS, GROUP_COLUMNS, toCodingRow, toGroupRow, type NamedRow } from "../lib/coding/rows";
 import { buildLinks, buildPeers, codeMix, type GroupRow, type PeerRow } from "../lib/coding/stats";
+import { REGISTRY_DATASET, REGISTRY_REV, syncRegistry } from "./npi-registry";
 import { secureUrl } from "../lib/connection";
 import { applyWorkFloor, calculatePayment } from "../lib/pfs/payment";
 import { isPayable } from "../lib/pfs/rules";
@@ -384,7 +385,7 @@ async function main() {
   }
   const db = new Client({ connectionString: secureUrl(url) });
   await db.connect();
-  let failed = 0;
+  let failed = 0, registry = false;
   try {
     await db.query("SELECT pg_advisory_lock(726354)"); // one loader at a time
     await db.query(readFileSync("db/schema.sql", "utf8"));
@@ -423,10 +424,18 @@ async function main() {
         console.error(`[db] FAILED ${source.dataset}:`, e instanceof Error ? e.message : e);
       }
     }
+    // The weekly job keeps the registry fresh. A build loads it only the first time, or when the rules change.
+    registry = (await db.query("SELECT 1 FROM sync_metadata WHERE dataset_name = $1 AND loader_rev = $2", [REGISTRY_DATASET, REGISTRY_REV])).rowCount === 0;
     const { rows } = await db.query("SELECT pg_size_pretty(pg_database_size(current_database())) AS size");
     log(`database size: ${rows[0].size}`);
   } finally {
     await db.end();
+  }
+  if (registry) {
+    try { await syncRegistry(url); } catch (e) {
+      failed++;
+      console.error("[db] FAILED NPI registry:", e instanceof Error ? e.message : e);
+    }
   }
   if (failed && !deploy) process.exitCode = 1;
 }

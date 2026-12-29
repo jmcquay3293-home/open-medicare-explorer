@@ -83,6 +83,19 @@ export default async function Methodology() {
         </ul>
       </section>
       <section className="space-y-3">
+        <H>Prospects</H>
+        <p>This list comes from the national NPI registry (NPPES): organizations registered since January 1, 2025, by their main specialty. It is rebuilt every week from CMS&apos;s monthly file and the weekly files since.</p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li><strong>Likely new.</strong> No earlier registration has the same legal name in that state, the same official or the same phone number. A longtime solo clinician who has just formed a company also lands here.</li>
+          <li><strong>Likely expanding.</strong> An earlier registration matches, at a different address, or an existing practice added a location. Added locations are tracked only from the first weekly update after this page launched.</li>
+          <li><strong>Likely paperwork.</strong> An earlier registration matches at the same street address. That usually means a new tax ID, a sale or a second billing entity.</li>
+          <li><strong>Larger organization.</strong> Ten or more linked registrations, or a name like a hospital, health system or public agency.</li>
+          <li><strong>Officials.</strong> A match on an official needs the same phone number, or the same name, state and specialty. Two people can still share a name.</li>
+          <li><strong>Clinicians at this address.</strong> People of the same specialty whose own registration lists that street address, ignoring the suite. In a medical building, some belong to other practices.</li>
+          <li><strong>Limits.</strong> Registration can come months before opening or long after. The registry does not say how big a practice is, whether it is open, or what software it uses.</li>
+        </ul>
+      </section>
+      <section className="space-y-3">
         <H>What is not included</H>
         <p>Medicare Advantage rates, sequestration, the deductible, quality program adjustments, reductions for multiple procedures, assistant-surgeon and similar modifiers, anesthesia pricing, reduced rates for some clinicians (85% for nurse practitioners and physician assistants), and lower therapy payments when several therapy services share a day or an assistant provides the care. ZIP codes are matched with the January 2027 file for both periods. CMS needs the full ZIP+4 for 584 of them, and the calculator warns you when you enter one.</p>
       </section>

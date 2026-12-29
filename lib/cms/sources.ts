@@ -124,4 +124,4 @@ export const NPPES_SOURCE = {
 };
 
 /** How many rows sync_metadata holds when everything is in place. */
-export const DATASET_COUNT = PFS_SOURCES.length + 6;
+export const DATASET_COUNT = PFS_SOURCES.length + 7;

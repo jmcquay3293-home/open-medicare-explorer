@@ -128,6 +128,40 @@ CREATE TABLE IF NOT EXISTS coding_solo (
   organization boolean NOT NULL
 );
 
+-- Outpatient practices registered since 2025, or seen adding a location. Rebuilt on every registry run.
+CREATE TABLE IF NOT EXISTS prospect_org (
+  npi            bigint PRIMARY KEY,
+  name           text NOT NULL,
+  dba            text NOT NULL,
+  specialty      text NOT NULL,
+  street         text NOT NULL,
+  city           text NOT NULL,
+  state          text NOT NULL,
+  zip            text NOT NULL,
+  phone          text NOT NULL,
+  official       text NOT NULL,                   -- the person who answers for the registration
+  title          text NOT NULL,
+  official_phone text NOT NULL,
+  enumerated     date,
+  kind           text NOT NULL,                   -- new, expanding, paperwork, larger
+  reason         text NOT NULL,
+  nearby         integer NOT NULL                 -- clinicians of the same specialty registered at this street address
+);
+CREATE INDEX IF NOT EXISTS prospect_org_state ON prospect_org (state, enumerated DESC);
+-- Locations added since tracking began. Kept across runs.
+CREATE TABLE IF NOT EXISTS prospect_location (
+  npi        bigint NOT NULL,
+  street     text NOT NULL,
+  city       text NOT NULL,
+  state      text NOT NULL,
+  zip        text NOT NULL,
+  phone      text NOT NULL,
+  first_seen date NOT NULL,
+  PRIMARY KEY (npi, street, zip)
+);
+-- Every extra location on the last run, to spot the next change.
+CREATE TABLE IF NOT EXISTS org_location (npi bigint PRIMARY KEY, keys text[] NOT NULL);
+
 CREATE TABLE IF NOT EXISTS sync_metadata (
   dataset_name    text PRIMARY KEY,
   source_version  text,
