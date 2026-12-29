@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { Alert, count } from "@/components/coding-table";
+import { FindBusiness, FindPerson } from "@/components/find";
 import { Boxes, MoreFilters, names } from "@/components/prospects";
 import { linkButton, Pager } from "@/components/ui/page";
 import { SubmitButton } from "@/components/submit-button";
@@ -77,12 +78,12 @@ function Row({ r, rank }: { r: OwnerRow; rank: number }) {
   return (
     <TableRow>
       <TableCell className="max-w-64"><span className="num">{rank}.</span> <Link className="font-medium underline" prefetch={false} href={`/coding/practice/${r.pacs[0]}`}>{r.name}</Link>{r.dba && r.dba !== r.name && <span className="block text-muted-foreground">Also {r.dba}</span>}
-        <span className="block text-muted-foreground">{OWNER_TYPES.find((t) => t.id === r.type)?.name}{r.since && `, registered ${r.since}`}</span>{r.pacs.length > 1 && <span className="block text-muted-foreground">Other groups: {r.pacs.slice(1, 6).map((id, i) => <span key={id}>{i > 0 && ", "}<Link className="num underline" prefetch={false} href={`/coding/practice/${id}`}>{i + 2}</Link></span>)}{r.pacs.length > 6 && ` and ${count(r.pacs.length - 6)} more`}</span>}{r.customer && <span className="block font-medium">May be Athelas customer {r.customer}</span>}</TableCell>
+        <span className="block text-muted-foreground">{OWNER_TYPES.find((t) => t.id === r.type)?.name}{r.since && `, registered ${r.since}`}</span>{r.pacs.length > 1 && <span className="block text-muted-foreground">Other groups: {r.pacs.slice(1, 6).map((id, i) => <span key={id}>{i > 0 && ", "}<Link className="num underline" prefetch={false} href={`/coding/practice/${id}`}>{i + 2}</Link></span>)}{r.pacs.length > 6 && ` and ${count(r.pacs.length - 6)} more`}</span>}{r.customer && <span className="block font-medium">May be Athelas customer {r.customer}</span>}<FindBusiness className="mt-0.5 flex" name={r.name} dba={r.dba} street={r.street} city={r.city} state={r.state} /></TableCell>
       <TableCell className="max-w-56"><ul><li>{r.offices === 0 ? "No office on file" : `${count(r.offices)} ${r.offices === 1 ? "office" : "offices"}`}</li>{r.fit.filter((x) => !x.endsWith(" offices") && x !== "High Medicare volume").map((x) => <li key={x}>{x}</li>)}{r.offices_possible > 0 && <li className="text-muted-foreground">{count(r.offices_possible)} more possible</li>}{r.joined.length > 0 && <Joined list={r.joined} />}{r.joined_possible > 0 && <li className="text-muted-foreground">{count(r.joined_possible)} possible new {r.joined_possible === 1 ? "clinician" : "clinicians"}</li>}</ul></TableCell>
       <TableCell className="num max-w-52"><span className="font-medium">{count(r.clinicians)}</span><span className="block text-muted-foreground">{r.specialties.slice(0, 4).map((s) => `${specialtyLabel(s)} ${count(r.mix[s])}`).join(", ")}</span></TableCell>
       <TableCell className="num max-w-48">{r.placed === 0 ? <span className="text-muted-foreground">Cannot be placed</span> : <><span className="font-medium">{count(r.services)}</span>{r.placed >= MIN_BUSY && <span className="block text-muted-foreground">{count(r.services / r.placed)} per clinician</span>}<span className="block text-muted-foreground">from {count(r.placed)} of {count(r.clinicians)} clinicians</span></>}</TableCell>
       <TableCell className="max-w-56">{r.street}<span className="block">{[r.city, r.state].filter(Boolean).join(", ")} {r.zip}</span>{r.phone && <a className="num underline" href={`tel:${r.phone}`}>{phone(r.phone)}</a>}{r.states.length > 1 && <span className="block text-muted-foreground">{r.states.length > 6 ? `${r.states.length} states` : r.states.join(", ")}</span>}</TableCell>
-      <TableCell className="max-w-48">{r.official}{r.title && <span className="block text-muted-foreground">{r.title}</span>}{r.official_phone && r.official_phone !== r.phone && <a className="num underline" href={`tel:${r.official_phone}`}>{phone(r.official_phone)}</a>}</TableCell>
+      <TableCell className="max-w-48">{r.official}{r.title && <span className="block text-muted-foreground">{r.title}</span>}{r.official_phone && r.official_phone !== r.phone && <a className="num underline" href={`tel:${r.official_phone}`}>{phone(r.official_phone)}</a>}{r.official && <FindPerson className="flex" name={r.official} work={specialtyLabel(r.specialty)} state={r.state} />}</TableCell>
     </TableRow>
   );
 }

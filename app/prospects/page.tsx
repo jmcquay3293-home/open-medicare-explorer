@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { Alert, count } from "@/components/coding-table";
+import { FindBusiness, FindPerson } from "@/components/find";
 import { Boxes, MoreFilters, names } from "@/components/prospects";
 import { linkButton, Pager } from "@/components/ui/page";
 import { SubmitButton } from "@/components/submit-button";
@@ -71,10 +72,10 @@ export default async function ProspectsPage({ searchParams }: PageProps<"/prospe
 function Row({ r }: { r: Prospect }) {
   return (
     <TableRow>
-      <TableCell className="max-w-64"><Link className="font-medium underline" prefetch={false} href={`/providers/${r.npi}`}>{r.name}</Link>{r.dba && r.dba !== r.name && <span className="block text-muted-foreground">Also {r.dba}</span>}<span className="block text-muted-foreground">{specialtyName(r.specialty)}</span></TableCell>
+      <TableCell className="max-w-64"><Link className="font-medium underline" prefetch={false} href={`/providers/${r.npi}`}>{r.name}</Link>{r.dba && r.dba !== r.name && <span className="block text-muted-foreground">Also {r.dba}</span>}<span className="block text-muted-foreground">{specialtyName(r.specialty)}</span><FindBusiness className="mt-0.5" name={r.name} dba={r.dba} street={r.street} city={r.city} state={r.state} /></TableCell>
       <TableCell className="max-w-72"><span className="font-medium">{KINDS.find((k) => k.id === r.kind)?.name}</span><span className="block text-muted-foreground">{r.added ? `Added ${r.added}, seen ${day(r.added_on!)}` : r.reason}</span></TableCell>
       <TableCell className="max-w-56">{r.street}<span className="block">{r.city}, {r.state} {r.zip}</span>{r.phone && <a className="num underline" href={`tel:${r.phone}`}>{phone(r.phone)}</a>}</TableCell>
-      <TableCell className="max-w-48">{r.official}{r.title && <span className="block text-muted-foreground">{r.title}</span>}{r.official_phone && r.official_phone !== r.phone && <a className="num underline" href={`tel:${r.official_phone}`}>{phone(r.official_phone)}</a>}</TableCell>
+      <TableCell className="max-w-48">{r.official}{r.title && <span className="block text-muted-foreground">{r.title}</span>}{r.official_phone && r.official_phone !== r.phone && <a className="num underline" href={`tel:${r.official_phone}`}>{phone(r.official_phone)}</a>}{r.official && <FindPerson className="flex" name={r.official} work={specialtyName(r.specialty)} state={r.state} />}</TableCell>
       <TableCell className="num whitespace-nowrap">{r.enumerated && day(r.enumerated)}</TableCell>
       <TableCell className="num max-w-44 text-right">
         <span className="font-medium">{r.size === null ? "Unknown" : count(r.size)}</span>

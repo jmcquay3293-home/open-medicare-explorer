@@ -34,6 +34,8 @@ export const getWeeks = (f: DashFilters) => query<WeekRow>(
 export interface FeedRow {
   type: 1 | 2; npi: string; name: string; event: "new" | "expanding" | "clinician"; detail: string; specialty: string; city: string; state: string; happened: string; size: number | null;
   practice_npi: string | null; sure: boolean; total: number;
+  /** For a web search. A clinician's row has no street, and its city is the clinician's. */
+  dba: string; street: string; home_city: string; home_state: string;
 }
 const SORT: Record<FeedSort, string> = {
   date: "at", who: "nullif(name, '')", npi: "type", event: "event", city: "city", size: "size",
@@ -46,13 +48,13 @@ const BY_CLINIC = [...CLINICS].sort((a, b) => a.name.localeCompare(b.name)).flat
 export const getFeed = (f: DashFilters) => query<FeedRow>(
   `WITH ${LEADS}, x AS (
      SELECT 2 AS type, npi, name, k AS event, CASE WHEN place IS NULL THEN reason ELSE 'Added ' || place END AS detail, specialty, coalesce(new_city, city) AS city, coalesce(new_state, state) AS state, at, size,
-       NULL::bigint AS practice_npi, true AS sure
+       NULL::bigint AS practice_npi, true AS sure, dba, street, city AS home_city, state AS home_state
      FROM o WHERE k IN ('new', 'expanding') AND $4 <> '1' AND ($1 = '' OR state = $1 OR new_state = $1)
      UNION ALL
-     SELECT 1, r.npi, practice, 'clinician', '', r.specialty, r.city, r.state, r.enumerated, w.clinicians, practice_npi, sure
+     SELECT 1, r.npi, practice, 'clinician', '', r.specialty, r.city, r.state, r.enumerated, w.clinicians, practice_npi, sure, coalesce(w.dba, ''), coalesce(w.street, ''), coalesce(nullif(w.city, ''), r.city), coalesce(nullif(w.state, ''), r.state)
      FROM recent_clinician r LEFT JOIN established_owner w ON w.id = r.owner_id WHERE $4 <> '2' AND ($1 = '' OR r.state = $1) AND ($5 = 'all' OR NOT institution AND (sure OR $5 = 'any' AND practice <> ''))
    )
-   SELECT type, npi::text, name, event, detail, specialty, city, state, at::text AS happened, size, practice_npi::text, sure, count(*) OVER ()::int AS total
+   SELECT type, npi::text, name, event, detail, specialty, city, state, at::text AS happened, size, practice_npi::text, sure, dba, street, home_city, home_state, count(*) OVER ()::int AS total
    FROM x, (SELECT ${AS_OF} AS v) d WHERE specialty = ANY($2) AND at > d.v - $3::int AND at <= d.v AND cardinality($7::text[]) + cardinality($8::text[]) > 0
    ORDER BY ${SORT[f.sort]} ${f.dir === "asc" ? "ASC" : "DESC"} NULLS LAST, at DESC, name, npi LIMIT ${FEED_PAGE} OFFSET $6`,
   [f.state, fieldsOf(f.field), Number(f.days), f.npi, f.matched, (f.page - 1) * FEED_PAGE, BY_NAME, BY_CLINIC]);

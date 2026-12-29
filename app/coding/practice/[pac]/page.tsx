@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Alert, Cautions, count, GroupTable, Missing, missingCodes, PeerNote } from "@/components/coding-table";
+import { FindBusiness, FindPerson } from "@/components/find";
 import { Trend } from "@/components/trend";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { PROVIDER_SOURCE } from "@/lib/cms/sources";
@@ -47,6 +48,7 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
     <div>
       <p className="text-sm"><Link href="/coding" className="underline">Coding patterns</Link></p>
       <h1 className="mt-3 text-xl font-semibold tracking-tight">{practice.name}</h1>
+      <p className="mt-1 text-sm"><FindBusiness name={practice.name} city={practice.city} state={practice.states[0]} /></p>
       <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
         <dt className="text-muted-foreground">Group NPI</dt><dd className="num">{practice.npis.length === 0 ? "Not in CMS's current enrollment list, so the group may have closed or changed since 2024" : practice.npis.map((n, i) => <span key={n}>{i > 0 && ", "}<Link className="underline" prefetch={false} href={`/providers/${n}`}>{n}</Link></span>)}</dd>
         <dt className="text-muted-foreground">Enrolled in</dt><dd>{practice.states.join(", ")}</dd>
@@ -87,7 +89,7 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
         <Table className="num mt-3">
           <thead><TableRow><TableHead>Name</TableHead><TableHead>Location</TableHead><TableHead className="text-right">Services</TableHead><TableHead >Top codes</TableHead></TableRow></thead>
           <tbody>{team.slice(0, query.all === "1" ? undefined : FIRST).map((t) => (
-            <TableRow key={t.npi}><TableCell><Link className="font-medium underline" prefetch={false} href={`/coding/${t.npi}`}>{t.name}</Link></TableCell><TableCell>{t.city}</TableCell><TableCell className="text-right">{count(t.mix.services)}</TableCell><TableCell >{t.mix.codes.slice(0, 3).map((c) => `${c.code} ${Math.round(c.share * 100)}%`).join(", ")}</TableCell></TableRow>))}</tbody>
+            <TableRow key={t.npi}><TableCell><Link className="font-medium underline" prefetch={false} href={`/coding/${t.npi}`}>{t.name}</Link> <FindPerson className="ml-2" name={t.name} work={pick.p.kind === "facility" ? "" : inText(pick.p)} city={t.city} /></TableCell><TableCell>{t.city}</TableCell><TableCell className="text-right">{count(t.mix.services)}</TableCell><TableCell >{t.mix.codes.slice(0, 3).map((c) => `${c.code} ${Math.round(c.share * 100)}%`).join(", ")}</TableCell></TableRow>))}</tbody>
         </Table>
         {query.all !== "1" && team.length > FIRST && <p className="mt-3 text-sm"><Link className="underline" prefetch={false} href={url({ all: "1" })}>Show all {count(team.length)}</Link></p>}
       </section>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Alert, count } from "@/components/coding-table";
+import { FindBusiness } from "@/components/find";
 import { FilterSelect } from "@/components/filter-select";
 import { NpiType, PageHeader, Pager, Panel } from "@/components/ui/page";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
@@ -142,7 +143,7 @@ function Row({ r, recent }: { r: FeedRow; recent: boolean }) {
   const practice = r.type === 2 ? r.npi : r.practice_npi;
   return (
     <TableRow>
-      <TableCell className="max-w-60">{practice ? <Link className="font-medium underline" prefetch={false} href={`/providers/${practice}`}>{r.name}</Link> : <span className="text-muted-foreground">No practice found</span>}</TableCell>
+      <TableCell className="max-w-60">{practice ? <><Link className="font-medium underline" prefetch={false} href={`/providers/${practice}`}>{r.name}</Link><FindBusiness className="mt-0.5 flex" name={r.name} dba={r.dba} street={r.street} city={r.home_city} state={r.home_state} /></> : <span className="text-muted-foreground">No practice found</span>}</TableCell>
       <TableCell className="max-w-64"><span className="font-medium">{EVENT[r.event]}</span><span className="block text-muted-foreground">
         {r.type === 2 ? r.detail : <><Link className="num underline" prefetch={false} href={`/providers/${r.npi}`}>NPI {r.npi}</Link>{r.name && (r.sure ? ", same phone number" : ", same address only")}</>}</span></TableCell>
       <TableCell><NpiType type={r.type} /></TableCell>

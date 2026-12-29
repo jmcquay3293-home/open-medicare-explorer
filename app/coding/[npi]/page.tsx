@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Alert, Cautions, CodingTable, count, Missing, missingCodes, PeerNote } from "@/components/coding-table";
+import { FindPerson } from "@/components/find";
 import { Trend } from "@/components/trend";
 import { clinicianYears } from "@/lib/coding/live";
 import { advancedProfession, inText, isAdvanced, professionOf } from "@/lib/coding/professions";
@@ -47,6 +48,7 @@ export default async function ClinicianCoding({ params, searchParams }: PageProp
         {Back}
         <h1 className="mt-3 text-xl font-semibold tracking-tight">{who.name}</h1>
         <p className="mt-1 text-muted-foreground">{who.type}, {who.city}, {who.state}. NPI <span className="num">{npi}</span>. See the {profile} for rates and payments.</p>
+        {profession.kind !== "facility" && <p className="mt-1 text-sm"><FindPerson name={who.name} work={who.type} city={who.city} state={who.state} /></p>}
         {practices.length > 0 && <p className="mt-2 text-sm">{practices.length === 1 ? "Group on file: " : "Groups on file: "}{practices.map((p, i) => <span key={p.pac_id}>{i > 0 && "; "}<Link className="underline" prefetch={false} href={`/coding/practice/${p.pac_id}`}>{p.name}</Link></span>)}</p>}
       </div>
       <section aria-labelledby="mix">

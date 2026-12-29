@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
+import { FindBusiness, FindPerson } from "@/components/find";
 import { redirect } from "next/navigation";
 import { Alert, count, pct } from "@/components/coding-table";
 import { Pager } from "@/components/ui/page";
@@ -127,7 +128,7 @@ async function Finder({ s }: { s: CodeSearch }) {
           <thead><TableRow><TableHead>Name</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Share of mix</TableHead><TableHead>Location</TableHead><TableHead className="text-right">Clinicians counted</TableHead><TableHead className="text-right">Bill {single ? "this code" : "these codes"}</TableHead><TableHead className="text-right">Unclear clinicians</TableHead><TableHead className="text-right">High end</TableHead>{single && <TableHead className="text-right">Per patient day</TableHead>}<TableHead >NPI</TableHead></TableRow></thead>
           <tbody>{rows.map((r, i) => (
             <TableRow key={r.kind + r.id}>
-              <TableCell className="max-w-72">{(s.page - 1) * BILLER_PAGE + i + 1}. <Link className="font-medium underline" prefetch={false} href={r.kind === "practice" ? `/coding/practice/${r.id}${s.profession ? `?prof=${s.profession.id}` : ""}` : `/coding/${r.id}`}>{r.name}</Link>{r.kind === "individual" && <span className="block text-muted-foreground">Individual, no group on file</span>}</TableCell>
+              <TableCell className="max-w-72">{(s.page - 1) * BILLER_PAGE + i + 1}. <Link className="font-medium underline" prefetch={false} href={r.kind === "practice" ? `/coding/practice/${r.id}${s.profession ? `?prof=${s.profession.id}` : ""}` : `/coding/${r.id}`}>{r.name}</Link>{r.kind === "individual" && <span className="block text-muted-foreground">Individual, no group on file</span>}{r.kind === "individual" ? <FindPerson className="flex" name={r.name} work={s.profession ? inText(s.profession) : ""} city={r.city} state={s.state} /> : <FindBusiness className="flex" name={r.name} city={r.city} state={s.state || r.states[0]} />}</TableCell>
               <TableCell className="text-right">{count(r.services)}</TableCell>
               <TableCell className="text-right">{pct(r.share)}</TableCell>
               <TableCell>{r.city}{!s.state && r.states.length > 0 && `, ${r.states.length > 3 ? `${r.states.length} states` : r.states.join(", ")}`}</TableCell>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { FindBusiness, FindPerson } from "@/components/find";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { loadAudit, type AuditRow, type Billing } from "@/lib/providers/audit";
 import { isAdvanced, professionOf } from "@/lib/coding/professions";
@@ -30,6 +31,9 @@ export default async function ProviderPage({ params, searchParams }: PageProps<"
       <div>
         <p className="text-sm"><Link href="/providers" className="underline">Look up another provider</Link></p>
         <h1 className="mt-3 text-xl font-semibold tracking-tight">{p ? `${p.name}${p.credential ? `, ${p.credential}` : ""}` : `NPI ${npi}`}</h1>
+        {p && <p className="mt-1 text-sm">{p.kind === "individual"
+          ? <FindPerson name={p.name} work={p.specialties[0]?.name} city={p.locations[0]?.city} state={p.locations[0]?.state} />
+          : <FindBusiness name={p.name} street={p.locations[0]?.line} city={p.locations[0]?.city} state={p.locations[0]?.state} />}</p>}
         {p ? <Profile p={p} /> : (
           <div className="mt-4"><Alert>{profile.ok
             ? "The NPPES registry does not list this NPI. The number is well formed, so it was either never issued or has been deactivated. The registry removes deactivated numbers and does not say which it is."
