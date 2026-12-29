@@ -5,7 +5,7 @@ export interface Verdict { kind: Kind; reason: string; related: number }
 
 /** This many linked registrations means a chain or a hospital, not an independent practice. */
 export const CHAIN = 10;
-const HOSPITAL = /\b(HOSPITALS?|HEALTH ?SYSTEMS?|MEDICAL CENTER|UNIVERSITY|HEALTHCARE SYSTEM|REGIONAL HEALTH|COUNTY OF|DEPARTMENT OF|STATE OF|VETERANS)\b/;
+export const HOSPITAL_NAME = /\b(HOSPITALS?|HEALTH ?SYSTEMS?|MEDICAL CENTER|UNIVERSITY|HEALTHCARE SYSTEM|REGIONAL HEALTH|COUNTY OF|DEPARTMENT OF|STATE OF|VETERANS)\b/;
 const SUFFIX = /\b(LLC|L L C|PLLC|P L L C|INC|INCORPORATED|CORP|CORPORATION|CO|LTD|LLP|LP|PC|P C|PA|P A|PSC|APC|SC|PLC|THE)\b/g;
 
 const tidy = (s: string) => s.toUpperCase().replace(/&/g, " AND ").replace(/[^A-Z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -16,7 +16,7 @@ export const nameKey = (s: string) => tidy(tidy(s).replace(SUFFIX, " "));
  * not one: buildings hold many practices. `sure` links count toward the owner's
  * size. A matching official name alone does not, because two people can share it.
  */
-function keys(o: Org): { key: string; how: string; sure: boolean }[] {
+export function ownerKeys(o: Org): { key: string; how: string; sure: boolean }[] {
   const out: { key: string; how: string; sure: boolean }[] = [], name = nameKey(o.name), official = tidy(o.official);
   if (name) out.push({ key: `n|${name}|${o.state}`, how: "the same legal name", sure: true });
   if (official.includes(" ") && o.officialPhone) out.push({ key: `p|${official}|${o.officialPhone}`, how: `the same official, ${o.official}`, sure: true });
@@ -29,10 +29,10 @@ export interface Linked { org: Org; how: string; sure: boolean }
 /** Finds every other registration linked directly to one. Sure links are tried first, so `how` names the strongest. */
 export function linker(orgs: Org[]): (o: Org) => Linked[] {
   const index = new Map<string, Org[]>();
-  for (const o of orgs) for (const { key } of keys(o)) { const l = index.get(key); if (l) l.push(o); else index.set(key, [o]); }
+  for (const o of orgs) for (const { key } of ownerKeys(o)) { const l = index.get(key); if (l) l.push(o); else index.set(key, [o]); }
   return (o) => {
     const out = new Map<string, Linked>();
-    for (const { key, how, sure } of keys(o)) for (const x of index.get(key) ?? []) if (x.npi !== o.npi && !out.has(x.npi)) out.set(x.npi, { org: x, how, sure });
+    for (const { key, how, sure } of ownerKeys(o)) for (const x of index.get(key) ?? []) if (x.npi !== o.npi && !out.has(x.npi)) out.set(x.npi, { org: x, how, sure });
     return [...out.values()];
   };
 }
@@ -72,7 +72,7 @@ export function classify(orgs: Org[], since: string, links = linker(orgs), extra
   for (const o of orgs) {
     if (o.enumerated < since) continue;
     const linked = links(o), related = linked.length, here = placeKey(o.street, o.zip);
-    if (HOSPITAL.test(tidy(`${o.name} ${o.parent}`))) { out.set(o.npi, { kind: "larger", reason: "Named like a hospital, health system or public agency", related }); continue; }
+    if (HOSPITAL_NAME.test(tidy(`${o.name} ${o.parent}`))) { out.set(o.npi, { kind: "larger", reason: "Named like a hospital, health system or public agency", related }); continue; }
     if (related >= CHAIN) { out.set(o.npi, { kind: "larger", reason: `Linked to ${related} other registrations`, related }); continue; }
     const before = linked.filter((x) => earlier(x.org, o)).sort((a, b) => (earlier(a.org, b.org) ? 1 : -1));
     const same = before.find((x) => here && placeKey(x.org.street, x.org.zip) === here), listed = before.find((x) => here && extra(x.org.npi).includes(here)), other = before[0];

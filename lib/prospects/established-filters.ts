@@ -1,0 +1,39 @@
+import { STATES } from "../states";
+
+export const OWNER_TYPES = [
+  { id: "therapy", name: "Therapy practice" }, { id: "physician", name: "Physician practice" },
+  { id: "other", name: "Multi-specialty or unclear" }, { id: "hospital", name: "Hospital or public" },
+] as const;
+export const OWNER_SPECIALTIES = [
+  { id: "PT", name: "Physical therapy" }, { id: "OT", name: "Occupational therapy" }, { id: "SLP", name: "Speech therapy" }, { id: "POD", name: "Podiatry" }, { id: "ORTHO", name: "Orthopedics" },
+  { id: "FM", name: "Family medicine" }, { id: "CARD", name: "Cardiology" }, { id: "GI", name: "Gastroenterology" }, { id: "URO", name: "Urology" },
+  { id: "AUD", name: "Audiology" }, { id: "RD", name: "Dietitians" },
+] as const;
+export const OWNER_SIZES = [
+  { id: "5-49", name: "5 to 49 clinicians", min: 5, max: 49 }, { id: "5-14", name: "5 to 14", min: 5, max: 14 }, { id: "15-49", name: "15 to 49", min: 15, max: 49 },
+  { id: "50", name: "50 or more", min: 50, max: 1e6 }, { id: "3-4", name: "3 or 4", min: 3, max: 4 }, { id: "any", name: "All sizes", min: 0, max: 1e6 },
+] as const;
+export const specialtyLabel = (id: string) => OWNER_SPECIALTIES.find((s) => s.id === id)?.name ?? id;
+
+export interface OwnerFilters { q: string; state: string; city: string; size: string; specialties: string[]; types: string[]; customers: boolean; page: number }
+type Raw = Record<string, string | string[] | undefined>;
+const list = (v: string | string[] | undefined) => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
+
+export function readOwnerFilters(r: Raw): OwnerFilters {
+  const first = list(r.go)[0] !== "1", one = (k: string) => (list(r[k])[0] ?? "").trim(), page = Number(one("page"));
+  return {
+    q: one("q").slice(0, 80), state: STATES.includes(one("state")) ? one("state") : first ? "NY" : "", city: one("city").slice(0, 40),
+    size: OWNER_SIZES.some((s) => s.id === one("size")) ? one("size") : "5-49",
+    specialties: first ? ["PT", "OT", "SLP", "POD", "ORTHO"] : OWNER_SPECIALTIES.map((s) => s.id as string).filter((id) => list(r.sp).includes(id)),
+    types: first ? ["therapy", "physician"] : OWNER_TYPES.map((t) => t.id as string).filter((id) => list(r.type).includes(id)),
+    customers: list(r.customers)[0] === "1", page: Number.isInteger(page) && page > 1 && page < 10_000 ? page : 1,
+  };
+}
+export function ownerQuery(f: OwnerFilters, page = 1): string {
+  const q = new URLSearchParams({ go: "1", q: f.q, state: f.state, city: f.city, size: f.size });
+  for (const s of f.specialties) q.append("sp", s);
+  for (const t of f.types) q.append("type", t);
+  if (f.customers) q.set("customers", "1");
+  if (page > 1) q.set("page", String(page));
+  return q.toString();
+}

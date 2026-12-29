@@ -159,6 +159,29 @@ CREATE TABLE IF NOT EXISTS prospect_location (
   first_seen date NOT NULL,
   PRIMARY KEY (npi, street, zip)
 );
+-- Established practices, one row per owner. Rebuilt on every registry run.
+CREATE TABLE IF NOT EXISTS established_owner (
+  id             bigint PRIMARY KEY,              -- the lowest pac_id among the owner's groups
+  name           text NOT NULL,
+  dba            text NOT NULL,
+  type           text NOT NULL,                   -- therapy, physician, hospital, other
+  specialty      text NOT NULL,                   -- the most common one
+  specialties    text[] NOT NULL,
+  mix            jsonb NOT NULL,                  -- clinicians by specialty
+  clinicians     integer NOT NULL,                -- tied to the owner by CMS, in the specialties we load
+  placed         integer NOT NULL,                -- of those, how many bill only there
+  services       bigint NOT NULL,                 -- 2024 Medicare services of the placed clinicians
+  offices        integer NOT NULL,
+  entities       integer NOT NULL,                -- separate Medicare billing groups
+  states         text[] NOT NULL,
+  cities         text[] NOT NULL,
+  street text NOT NULL, city text NOT NULL, state text NOT NULL, zip text NOT NULL, phone text NOT NULL,
+  official text NOT NULL, title text NOT NULL, official_phone text NOT NULL,
+  since          integer,                         -- year of the earliest registration
+  customer       text NOT NULL,                   -- a customer Athelas names that this matches, or ''
+  fit            text[] NOT NULL,                 -- signals met, for sorting
+  pacs           bigint[] NOT NULL
+);
 -- Every extra location on the last run, to spot the next change.
 CREATE TABLE IF NOT EXISTS org_location (npi bigint PRIMARY KEY, keys text[] NOT NULL);
 

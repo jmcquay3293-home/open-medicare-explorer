@@ -40,19 +40,19 @@ export function registryReader(header: string) {
     parent: col("Parent Organization LBN"),
     tax: Array.from({ length: 15 }, (_, i) => [col(`Healthcare Provider Taxonomy Code_${i + 1}`), col(`Healthcare Provider Primary Taxonomy Switch_${i + 1}`)] as const),
   };
-  /** Null when the record is not active or its main specialty is not one we follow. */
-  return (line: string): { org: Org } | { person: Person } | null => {
+  /** Null when the record is not active, or its main specialty is not one we follow and `any` is not set. */
+  return (line: string, any = false): { org: Org } | { person: Person } | null => {
     const f = splitLine(line);
     if (f.length !== titles.length) throw new Error(`Registry line has ${f.length} fields, expected ${titles.length}`);
     if (f[c.off] && !f[c.on]) return null;
     const used = c.tax.filter(([t]) => f[t]);
     const main = used.find(([, p]) => f[p] === "Y") ?? used[0], specialty = main ? specialtyOf(f[main[0]]) : null;
-    if (!specialty) return null;
+    if (!specialty && !any) return null;
     const street = clean(f[c.street]), zip = f[c.zip].slice(0, 5);
-    if (f[c.type] === "1") return { person: { npi: f[c.npi], specialty, place: placeKey(street, zip) } };
+    if (f[c.type] === "1" && specialty) return { person: { npi: f[c.npi], specialty, place: placeKey(street, zip) } };
     if (f[c.type] !== "2") return null;
     return { org: {
-      npi: f[c.npi], name: clean(f[c.name]), dba: clean(f[c.dba]), specialty, street, street2: clean(f[c.street2]), city: clean(f[c.city]), state: clean(f[c.state]), zip,
+      npi: f[c.npi], name: clean(f[c.name]), dba: clean(f[c.dba]), specialty: specialty ?? "", street, street2: clean(f[c.street2]), city: clean(f[c.city]), state: clean(f[c.state]), zip,
       phone: digits(f[c.phone]), official: [clean(f[c.oFirst]), clean(f[c.oLast])].filter(Boolean).join(" "), title: clean(f[c.oTitle]), officialPhone: digits(f[c.oPhone]),
       parent: clean(f[c.parent]), enumerated: iso(f[c.enumerated]), updated: iso(f[c.updated]),
     } };

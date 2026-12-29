@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { Alert, count } from "@/components/coding-table";
+import { Boxes, ProspectTabs } from "@/components/prospects";
 import { SubmitButton } from "@/components/submit-button";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,15 +15,6 @@ import { STATES } from "@/lib/states";
 export const metadata: Metadata = { title: "Prospects", robots: { index: false } };
 const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
-function Boxes({ legend, name, options, on }: { legend: string; name: string; options: readonly { id: string; name: string }[]; on: string[] }) {
-  return (
-    <fieldset><legend className="text-sm font-medium">{legend}</legend>
-      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">{options.map((o) => (
-        <label key={o.id} className="flex items-center gap-2 text-sm"><input type="checkbox" name={name} value={o.id} defaultChecked={on.includes(o.id)} className="size-4 accent-primary" />{o.name}</label>))}</div>
-    </fieldset>
-  );
-}
-
 export default async function ProspectsPage({ searchParams }: PageProps<"/prospects">) {
   const f = readFilters(await searchParams);
   let rows: Prospect[] = [], through: string | null = null, unknown = 0, down = false;
@@ -33,6 +25,7 @@ export default async function ProspectsPage({ searchParams }: PageProps<"/prospe
   const total = rows[0]?.total ?? 0, last = Math.ceil(total / PAGE_SIZE);
   return (
     <div className="space-y-8">
+      <ProspectTabs on="new" />
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">New and growing practices</h1>
         <p className="mt-1 max-w-2xl text-muted-foreground">Outpatient practices that recently registered for an NPI or added a location.{through && ` Registry data through ${day(through)}.`}</p>

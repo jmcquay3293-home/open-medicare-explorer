@@ -99,6 +99,17 @@ export default async function Methodology() {
         </ul>
       </section>
       <section className="space-y-3">
+        <H>Established practices</H>
+        <p>This list groups Medicare billing groups by owner, using the same strong links as the prospects list, so one owner is one row however many offices it has.</p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li><strong>Clinicians.</strong> People CMS&apos;s 2024 to 2026 records tie to the owner who billed Medicare in 2024, in the specialties we load. Some have left, and some also work elsewhere. Nurse practitioners, physician assistants and other specialties are not counted, so a multi-specialty clinic is larger than it looks. Owners with fewer than three are left out.</li>
+          <li><strong>Order.</strong> Practices with more of these signals come first: two or more offices, two or more specialties, two or more Medicare billing groups, Medicare volume in the top half for that specialty and size, and a new registration that looks like an expansion. The signals describe complexity, not need. Nothing here shows denials, billing problems or the software in use.</li>
+          <li><strong>Offices.</strong> Different street addresses in the owner&apos;s registrations. Closed offices can linger there.</li>
+          <li><strong>Type.</strong> Taken from the registration, or from the name when that is unclear. Hospital ownership is caught only when a name shows it.</li>
+          <li><strong>Athelas customers.</strong> Matched by name against the customers on Athelas&apos;s case-studies page in December 2026. Most customers are not named there.</li>
+        </ul>
+      </section>
+      <section className="space-y-3">
         <H>What is not included</H>
         <p>Medicare Advantage rates, sequestration, the deductible, quality program adjustments, reductions for multiple procedures, assistant-surgeon and similar modifiers, anesthesia pricing, reduced rates for some clinicians (85% for nurse practitioners and physician assistants), and lower therapy payments when several therapy services share a day or an assistant provides the care. ZIP codes are matched with the January 2027 file for both periods. CMS needs the full ZIP+4 for 584 of them, and the calculator warns you when you enter one.</p>
       </section>

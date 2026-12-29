@@ -2,7 +2,7 @@
 
 Look up what Medicare pays for a CPT or HCPCS code, see every step of the math, and check how often Medicare denies it nationally. The plan and roadmap are in [PROJECT.md](PROJECT.md).
 
-**Status:** Phases 1 and 2, plus coding patterns: the fee and denial calculator, the provider lookup, and how therapists, outpatient physicians and their practices code compared with peers. The prospects page lists newly registered and growing practices from the NPI registry.
+**Status:** Phases 1 and 2, plus coding patterns: the fee and denial calculator, the provider lookup, and how therapists, outpatient physicians and their practices code compared with peers. The prospects page lists newly registered and growing practices from the NPI registry, and established practices grouped by owner.
 
 ## Run it on your computer
 
@@ -24,7 +24,7 @@ npm run dev        # opens at http://localhost:3000
 | --- | --- |
 | `lib/pfs/payment.ts` | The payment formula, in exact decimal arithmetic |
 | `lib/providers/` | Live NPPES and data.cms.gov lookups, and the comparison with the fee schedule |
-| `lib/prospects/` | New and growing practices: reads the NPI registry and sorts registrations into lead types |
+| `lib/prospects/` | New and growing practices: reads the NPI registry and sorts registrations into lead types. Groups Medicare practices by owner for the established list |
 | `.github/workflows/npi-sync.yml` | Rebuilds that list every Tuesday. Needs the repository secret `DATABASE_URL_UNPOOLED` |
 | `lib/coding/` | Coding patterns: peer ranges, links between clinicians and groups, and the practice ranking |
 | `lib/cms/sources.ts` | Which CMS releases are loaded, and the dates they cover |

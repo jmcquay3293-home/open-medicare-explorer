@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { ownerQuery, readOwnerFilters } from "../lib/prospects/established-filters";
+import { buildOwners, customerName, type Group } from "../lib/prospects/owners";
+import type { Org } from "../lib/prospects/registry";
+
+const org = (npi: string, name: string, x: Partial<Org> = {}): Org => ({ npi, name, dba: "", specialty: "PT", street: `${npi} Main St`, street2: "", city: "Rochester", state: "NY", zip: "14609", phone: "", official: "", title: "", officialPhone: "", parent: "", enumerated: "2012-01-01", updated: "", ...x });
+const group = (pac: string, name: string, npis: string[], who: string, x: Partial<Group> = {}): Group => ({ pac, name, states: ["NY"], npis, clinicians: [...who].map((c) => ({ npi: c, sole: c === c.toUpperCase() })), ...x });
+const people = new Map([..."ABCDEFGabcdefg"].map((c) => [c, { specialty: /[ab]/i.test(c) ? "OT" : "PT", services: 100 }]));
+const run = (groups: Group[], orgs: Org[], growing: string[] = []) => buildOwners(groups, new Map(orgs.map((o) => [o.npi, o])), people, () => [], (n) => growing.includes(n));
+
+describe("owners", () => {
+  it("makes one row of an owner's groups and offices, counting each person once", () => {
+    const o = run([group("20", "ALPHA PT PC", ["1"], "ACD"), group("3", "BETA REHAB LLC", ["2"], "DEf")],
+      [org("1", "Alpha PT PC", { official: "JO LEE", officialPhone: "5855550100" }), org("2", "Beta Rehab LLC", { official: "JO LEE", officialPhone: "5855550100" }), org("3", "ALPHA PT LLC")], ["3"]);
+    expect(o).toHaveLength(1);
+    expect(o[0]).toMatchObject({ id: "3", clinicians: 5, placed: 4, services: 400, offices: 3, entities: 2, specialty: "PT", mix: { PT: 4, OT: 1 }, type: "therapy", growing: 1, since: 2012 });
+    expect(o[0].fit).toEqual(["3 offices", "2 specialties", "2 billing groups", "High Medicare volume", "May be expanding"]);
+  });
+  it("keeps owners apart when they share only an official's name or a billing company's phone", () => {
+    expect(run([group("1", "A PT", ["1"], "CDE"), group("2", "B PT", ["2"], "FGc")], [org("1", "A PT", { official: "JO LEE" }), org("2", "B PT", { official: "JO LEE" })])).toHaveLength(2);
+    const many = Array.from({ length: 11 }, (_, i) => org(String(i + 1), `P${i} PT`, { phone: "8005550100" }));
+    expect(run([group("1", "P0 PT", ["1"], "CDE"), group("2", "P1 PT", ["2"], "FGc")], many)).toHaveLength(2);
+  });
+  it("tells hospitals and unclear clinics from practices", () => {
+    const type = (name: string, specialty: string) => run([group("1", name, ["1"], "CDE")], [org("1", name, { specialty })])[0].type;
+    expect(["Mercy Hospital", "Acme PT PC", "Family First Medical Center", "Big Clinic PA", "Peak Rehab LLC"].map((n, i) => type(n, ["PT", "PT", "FM", "", ""][i]))).toEqual(["hospital", "therapy", "physician", "other", "therapy"]);
+  });
+  it("still lists a group whose registration is gone", () => {
+    expect(run([group("1", "Gone PT PC", [], "CDE")], [])[0]).toMatchObject({ name: "Gone PT PC", offices: 0, state: "NY", phone: "", since: null });
+  });
+  it("flags customers by name and state only where it can", () => {
+    expect(customerName("LATTIMORE OF X PHYSICAL THERAPY PLLC", ["NY"])).toBe("Lattimore");
+    expect(customerName("Evolution Physical Therapy, P.C.", ["NY"])).toBe("");
+    expect(customerName("Revolution Physical Therapy", ["CA"])).toBe("");
+  });
+  it("keeps filters through a link", () => {
+    expect(readOwnerFilters({})).toMatchObject({ state: "NY", size: "5-49", types: ["therapy", "physician"], customers: false });
+    const f = readOwnerFilters({ go: "1", sp: ["GI"], type: "hospital", customers: "1", size: "50" });
+    const q = new URLSearchParams(ownerQuery(f));
+    expect(readOwnerFilters(Object.fromEntries([...new Set(q.keys())].map((k) => [k, q.getAll(k)])))).toEqual(f);
+  });
+});
