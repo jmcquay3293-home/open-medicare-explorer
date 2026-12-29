@@ -31,6 +31,10 @@ describe("matching new clinicians to practices", () => {
   it("uses the address to pick between practices that share a phone number", () => {
     expect(match(person("9", "5551", { place: placeKey("2 Main St", "14609") }), [acme, rival])).toMatchObject({ name: "Rival PT", sure: true });
   });
+  it("does not tie a new graduate to a university by its address", () => {
+    expect(match(person("9", "", { place: placeKey("1 Main St", "14609") }), [org("1", "NEW YORK UNIVERSITY", "")])).toBeUndefined();
+    expect(match(person("9", "5551"), [org("1", "NEW YORK UNIVERSITY", "5551")])).toMatchObject({ sure: true });
+  });
   it("skips a practice in another field", () => {
     expect(match(person("9", "5551", { specialty: "CARD" }), [acme])).toBeUndefined();
     expect(match(person("9", "5551", { specialty: "SLP" }), [acme])).toBeDefined();

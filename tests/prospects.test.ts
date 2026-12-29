@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brandKey, CHAIN, classify, linker, nameKey, sizeOwner } from "../lib/prospects/classify";
+import { CHAIN, classify, linker, nameKey, sizeOwner } from "../lib/prospects/classify";
 import { coveredTo, findFiles } from "../lib/prospects/files";
 import { csvCell, readFilters, toQuery } from "../lib/prospects/filters";
 import { placeKey, placeReader, registryReader, type Org } from "../lib/prospects/registry";
@@ -81,11 +81,9 @@ describe("leads that looked right but were not", () => {
     for (const n of ["COMMUNITY URGENT CARE LLC", "QUICK CARE OF ARKANSAS PLLC.", "WALK-IN MEDICAL CARE", "SMITH FAMILY CLINIC"]) expect([n, uc(n)]).toEqual([n, "new"]);
     expect(judge(org("1", "2026-12-01", { name: "SNOOPDIGI INC" }))).toEqual({ 1: "new" }); // other fields are left alone
   });
-  it("spots a chain that registers each location on its own", () => {
-    const hub = org("1", "2015-07-13", { name: "HANDS OF HOPE PT PC", city: "Brooklyn" }), site = org("2", "2026-10-15", { name: "HANDS OF HOPE BRONX PT PC", city: "Bronx" });
-    expect(brandKey(hub)).toBe("HANDS HOPE");
-    expect(classify([hub, site], "2025-01-01").get("2")).toMatchObject({ kind: "expanding", reason: expect.stringContaining("possible match") });
-    for (const name of ["Advanced Physical Therapy", "Brooklyn Family Foot Care", "Rochester Speech Therapy"]) expect(brandKey(org("3", "2026-01-01", { name }))).toBe("");
+  it("does not link practices that only have similar names", () => {
+    // Tried in December 2026: most links were strangers, such as two different "Next Step" practices.
+    expect(judge(org("1", "2007-01-01", { name: "NEXT STEP PHYSICAL THERAPY, PLLC" }), org("2", "2026-10-01", { name: "NEXT STEP OCCUPATIONAL THERAPY", specialty: "OT" }))).toEqual({ 2: "new" });
   });
   it("does not call a practice new when a clinician listed its phone number years ago", () => {
     const o = org("1", "2026-11-11", { name: "Deborah Cohen Physical Therapy", phone: "5855550100" }), run = (d: string | null) => classify([o], "2025-01-01", linker([o]), () => [], () => d).get("1")!.kind;

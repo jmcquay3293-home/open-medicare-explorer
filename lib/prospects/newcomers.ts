@@ -24,12 +24,13 @@ export function matchNewcomers(recent: Person[], orgs: Map<string, Org>, owners:
     return p.specialty === o.specialty || (mine === "therapy" ? theirs === "therapy" : theirs === "facility");
   };
   const only = (p: Person, list: Org[] | undefined) => (list && new Set(list.map(who)).size === 1 ? list.find((o) => suits(p, o)) : undefined);
+  const school = (o: Org) => /\b(UNIVERSITY|COLLEGE|SCHOOL)\b/i.test(o.name); // new graduates often register the school's address
   const units = (o: Org) => unitOf(`${o.street} ${o.street2}`);
   const out = new Map<string, Match>();
   for (const p of recent) {
     const dialed = p.phone ? phones.get(p.phone) : undefined, near = p.place ? places.get(p.place) : undefined;
     const call = only(p, dialed) ?? only(p, dialed?.filter((x) => near?.includes(x)));
-    const o = call ?? only(p, near?.filter((x) => { const u = units(x); return !u || !p.unit || u === p.unit || placeKey(x.street, x.zip) !== p.place; }));
+    const o = call ?? only(p, near?.filter((x) => { const u = units(x); return !school(x) && (!u || !p.unit || u === p.unit || placeKey(x.street, x.zip) !== p.place); }));
     if (o) { const owner = ownerOf.get(o.npi); out.set(p.npi, { name: owner?.name ?? o.name, npi: o.npi, owner: owner?.id ?? null, sure: call !== undefined }); }
   }
   return out;

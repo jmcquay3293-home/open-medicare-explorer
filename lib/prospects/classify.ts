@@ -1,5 +1,4 @@
 import { placeKey, type Org } from "./registry";
-import { clinicOf } from "./specialties";
 
 export type Kind = "new" | "expanding" | "paperwork" | "larger" | "doubtful";
 export interface Verdict { kind: Kind; reason: string; related: number }
@@ -11,15 +10,6 @@ const SUFFIX = /\b(LLC|L L C|PLLC|P L L C|INC|INCORPORATED|CORP|CORPORATION|CO|L
 
 const tidy = (s: string) => s.toUpperCase().replace(/&/g, " AND ").replace(/[^A-Z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 export const nameKey = (s: string) => tidy(tidy(s).replace(SUFFIX, " "));
-
-// Words that describe a practice or a place, so they do not make a brand.
-const COMMON = new Set("A AN AND AT BY FOR IN OF ON MY OUR YOUR PT OT SLP DPT PHYSICAL OCCUPATIONAL SPEECH LANGUAGE PATHOLOGY THERAPY THERAPIST THERAPISTS THERAPEUTICS REHAB REHABILITATION ORTHOPEDIC ORTHOPAEDIC ORTHOPEDICS ORTHOPAEDICS PODIATRY PODIATRIC FOOT ANKLE FAMILY FAMILIES CARDIOLOGY CARDIOVASCULAR HEART VASCULAR GASTROENTEROLOGY DIGESTIVE UROLOGY MEDICAL MEDICINE HEALTH HEALTHCARE WELLNESS FITNESS CENTER CENTERS ASSOCIATES ADVANCED COMMUNITY PROFESSIONAL PRIMARY COMPLETE COMPREHENSIVE SPORTS SPORT SPINE SURGICAL SURGERY HAND PAIN CENTRAL NORTH SOUTH EAST WEST NEW SAINT ST FIRST AMERICAN NATIONAL UNITED CARE URGENT WALK CLINIC CLINICS GROUP DOCTORS PHYSICIANS PHYSICIAN PRACTICE SERVICES SERVICE SOLUTIONS SPECIALISTS SPECIALIST TOTAL PREMIER ELITE PEDIATRIC PEDIATRICS KIDS CHILDREN MANAGEMENT PARTNERS PERFORMANCE MOBILE HOME INTEGRATED INTEGRATIVE HOLISTIC MOVEMENT PELVIC MD DO DR DPM BRONX BROOKLYN QUEENS MANHATTAN STATEN ISLAND LONG YORK JERSEY NYC".split(" "));
-/** The part of a name shared by a chain's locations. Two distinctive words or more, or ''. */
-export function brandKey(o: Org): string {
-  const own = new Set(tidy(o.city).split(" ")), words = nameKey(o.name).split(" ").filter((w) => !own.has(w) && w !== o.state);
-  const telling = words.filter((w) => w.length > 2 && !COMMON.has(w));
-  return telling.length >= 2 ? telling.join(" ") : "";
-}
 
 // Since mid-2026 most "urgent care" registrations have gone to companies with names like a supply,
 // billing or trading business. So an urgent care has to be named like a clinic to count as a lead.
@@ -37,8 +27,6 @@ function ownerKeys(o: Org): { key: string; how: string; sure: boolean }[] {
   if (name) out.push({ key: `n|${name}|${o.state}`, how: "the same legal name", sure: true });
   if (official.includes(" ") && o.officialPhone) out.push({ key: `p|${official}|${o.officialPhone}`, how: `the same official, ${o.official}`, sure: true });
   if (o.phone) out.push({ key: `t|${o.phone}`, how: "the same phone number", sure: true });
-  const brand = brandKey(o);
-  if (brand) out.push({ key: `b|${brand}|${o.state}|${clinicOf(o.specialty)?.id}`, how: "a similar name", sure: false });
   if (official.includes(" ")) out.push({ key: `o|${official}|${o.state}|${o.specialty}`, how: `an official with the same name, ${o.official}`, sure: false });
   return out;
 }
