@@ -1,10 +1,10 @@
 /** Groups practices that belong to one owner, for the established-practice list. */
-import { nameKey, HOSPITAL_NAME } from "./classify";
+import { CARE_HOME_NAME, nameKey, HOSPITAL_NAME } from "./classify";
 import { placeKey, type Org, type Person } from "./registry";
 
 export interface Group { pac: string; name: string; states: string[]; npis: string[]; clinicians: { npi: string; sole: boolean }[] }
 export interface Clinician { specialty: string; services: number }
-export type OwnerType = "therapy" | "physician" | "hospital" | "other";
+export type OwnerType = "therapy" | "physician" | "hospital" | "care" | "other";
 export interface Owner {
   id: string; name: string; dba: string; type: OwnerType; specialty: string; specialties: string[];
   clinicians: number; placed: number; services: number; mix: Record<string, number>;
@@ -42,12 +42,16 @@ const CARE_NAME = /(ORTHOP|PODIATR|\bFOOT\b|\bANKLE\b|FAMILY (MEDICINE|PRACTICE|
  */
 function typeOf(names: string[], registered: string, therapists: number): OwnerType {
   if (hospital(names[0]) || names.filter(hospital).length * 2 > names.length) return "hospital";
+  if (names.some((n) => CARE_HOME_NAME.test(n))) return "care";
   if (THERAPY.has(registered) && therapists >= 0.5) return "therapy";
   if (CARE.has(registered)) return "physician";
   return names.some((n) => THERAPY_NAME.test(n)) && therapists >= 0.5 ? "therapy" : names.some((n) => CARE_NAME.test(n)) ? "physician" : "other";
 }
 /** Family practices sometimes call themselves a medical center. */
 const hospital = (key: string) => HOSPITAL_NAME.test(/\bFAMILY\b/.test(key) ? key.replace(/MEDICAL CENTER/g, "") : key);
+
+/** A hospital, university, nursing home or agency, going by a registered name. */
+export const institution = (name: string) => { const key = nameKey(name); return hospital(key) || CARE_HOME_NAME.test(key); };
 
 /** The first word of a name when it is a brand rather than a description. */
 const PLAIN = new Set("PHYSICAL OCCUPATIONAL SPEECH THERAPY REHAB REHABILITATION ORTHOPEDIC ORTHOPAEDIC ORTHOPEDICS PODIATRY FOOT ANKLE FAMILY FAMILIES CARDIOLOGY CARDIOVASCULAR HEART GASTROENTEROLOGY DIGESTIVE UROLOGY UROLOGICAL MEDICAL MEDICINE HEALTH HEALTHCARE CENTER CENTERS ASSOCIATES ASSOCIATED ADVANCED COMMUNITY PROFESSIONAL PRIMARY COMPLETE COMPREHENSIVE SPORTS SPINE SURGICAL SURGERY HAND PAIN CENTRAL NORTH SOUTH EAST WEST NEW SAINT ST FIRST AMERICAN NATIONAL UNITED CARE CLINIC GROUP DOCTORS PHYSICIANS TOTAL PREMIER ELITE".split(" "));

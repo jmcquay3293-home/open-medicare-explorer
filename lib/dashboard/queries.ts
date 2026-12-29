@@ -12,7 +12,7 @@ export interface Group { specialty: string; fresh: number; growing: number; peop
 export const getGroups = (f: DashFilters) => query<Group>(
   `WITH ${LEADS}, x AS (
      SELECT specialty, k, at FROM o WHERE k IN ('new', 'expanding') AND ($1 = '' OR state = $1 OR new_state = $1)
-     UNION ALL SELECT specialty, CASE WHEN sure THEN 'matched' ELSE 'person' END, enumerated FROM recent_clinician WHERE $1 = '' OR state = $1
+     UNION ALL SELECT specialty, CASE WHEN sure AND NOT institution THEN 'matched' ELSE 'person' END, enumerated FROM recent_clinician WHERE $1 = '' OR state = $1
    ), y AS (SELECT specialty, k, at > d.v - $3::int AS now FROM x, (SELECT ${AS_OF} AS v) d WHERE specialty = ANY($2) AND at > d.v - 2 * $3::int AND at <= d.v)
    SELECT specialty, (count(*) FILTER (WHERE now AND k = 'new'))::int AS fresh, (count(*) FILTER (WHERE now AND k = 'expanding'))::int AS growing,
      (count(*) FILTER (WHERE now AND k IN ('person', 'matched')))::int AS people, (count(*) FILTER (WHERE now AND k = 'matched'))::int AS matched,
@@ -25,7 +25,7 @@ export interface WeekRow { from: string; to: string; fresh: number; growing: num
 export const getWeeks = (f: DashFilters) => query<WeekRow>(
   `WITH x AS (
      SELECT specialty, kind AS k, enumerated AS at FROM prospect_org WHERE kind IN ('new', 'expanding') AND ($1 = '' OR state = $1)
-     UNION ALL SELECT specialty, CASE WHEN sure THEN 'matched' ELSE 'person' END, enumerated FROM recent_clinician WHERE $1 = '' OR state = $1
+     UNION ALL SELECT specialty, CASE WHEN sure AND NOT institution THEN 'matched' ELSE 'person' END, enumerated FROM recent_clinician WHERE $1 = '' OR state = $1
    ), w AS (SELECT ${AS_OF} - 7 * i AS till FROM generate_series(0, 12) i)
    SELECT (till - 6)::text AS "from", till::text AS "to", (count(*) FILTER (WHERE k = 'new'))::int AS fresh, (count(*) FILTER (WHERE k = 'expanding'))::int AS growing,
      (count(*) FILTER (WHERE k IN ('person', 'matched')))::int AS people, (count(*) FILTER (WHERE k = 'matched'))::int AS matched
@@ -50,7 +50,7 @@ export const getFeed = (f: DashFilters) => query<FeedRow>(
      FROM o WHERE k IN ('new', 'expanding') AND $4 <> '1' AND ($1 = '' OR state = $1 OR new_state = $1)
      UNION ALL
      SELECT 1, r.npi, practice, 'clinician', '', r.specialty, r.city, r.state, r.enumerated, w.clinicians, practice_npi, sure
-     FROM recent_clinician r LEFT JOIN established_owner w ON w.id = r.owner_id WHERE $4 <> '2' AND ($1 = '' OR r.state = $1) AND ($5 = 'all' OR sure OR ($5 = 'any' AND practice <> ''))
+     FROM recent_clinician r LEFT JOIN established_owner w ON w.id = r.owner_id WHERE $4 <> '2' AND ($1 = '' OR r.state = $1) AND ($5 = 'all' OR NOT institution AND (sure OR $5 = 'any' AND practice <> ''))
    )
    SELECT type, npi::text, name, event, detail, specialty, city, state, at::text AS happened, size, practice_npi::text, sure, count(*) OVER ()::int AS total
    FROM x, (SELECT ${AS_OF} AS v) d WHERE specialty = ANY($2) AND at > d.v - $3::int AND at <= d.v AND cardinality($7::text[]) + cardinality($8::text[]) > 0

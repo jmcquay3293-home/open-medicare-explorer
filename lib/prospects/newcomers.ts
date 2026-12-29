@@ -1,10 +1,10 @@
 /** Finds the practice a newly registered clinician belongs to. */
 import { nameKey } from "./classify";
-import type { Owner } from "./owners";
+import { institution, type Owner } from "./owners";
 import { placeKey, unitOf, type Org, type Person } from "./registry";
 import { clinicOf } from "./specialties";
 
-export interface Match { name: string; npi: string; owner: string | null; sure: boolean }
+export interface Match { name: string; npi: string; owner: string | null; sure: boolean; /** A hospital, nursing home or similar, so not a sales lead. */ institution: boolean }
 
 /**
  * A phone number or address counts only when a single practice registered it, or
@@ -31,7 +31,7 @@ export function matchNewcomers(recent: Person[], orgs: Map<string, Org>, owners:
     const dialed = p.phone ? phones.get(p.phone) : undefined, near = p.place ? places.get(p.place) : undefined;
     const call = only(p, dialed) ?? only(p, dialed?.filter((x) => near?.includes(x)));
     const o = call ?? only(p, near?.filter((x) => { const u = units(x); return !school(x) && (!u || !p.unit || u === p.unit || placeKey(x.street, x.zip) !== p.place); }));
-    if (o) { const owner = ownerOf.get(o.npi); out.set(p.npi, { name: owner?.name ?? o.name, npi: o.npi, owner: owner?.id ?? null, sure: call !== undefined }); }
+    if (o) { const owner = ownerOf.get(o.npi); out.set(p.npi, { name: owner?.name ?? o.name, npi: o.npi, owner: owner?.id ?? null, sure: call !== undefined, institution: owner ? owner.type === "hospital" || owner.type === "care" : institution(o.name) }); }
   }
   return out;
 }

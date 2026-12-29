@@ -3,7 +3,7 @@ import { typed } from "../text";
 
 export const OWNER_TYPES = [
   { id: "therapy", name: "Therapy practice" }, { id: "physician", name: "Physician practice" },
-  { id: "other", name: "Multi-specialty or unclear" }, { id: "hospital", name: "Hospital or public" },
+  { id: "other", name: "Multi-specialty or unclear" }, { id: "hospital", name: "Hospital or public" }, { id: "care", name: "Senior care or agency" },
 ] as const;
 export const OWNER_SPECIALTIES = [
   { id: "PT", name: "Physical therapy" }, { id: "OT", name: "Occupational therapy" }, { id: "SLP", name: "Speech therapy" }, { id: "POD", name: "Podiatry" }, { id: "ORTHO", name: "Orthopedics" },

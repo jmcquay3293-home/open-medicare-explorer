@@ -5,6 +5,8 @@ export interface Verdict { kind: Kind; reason: string; related: number }
 
 /** This many linked registrations means a chain or a hospital, not an independent practice. */
 export const CHAIN = 10;
+/** Nursing homes, senior housing, hospice and disability agencies. They employ therapists, but are not outpatient practices. */
+export const CARE_HOME_NAME = /\b(ASSISTED LIVING|SENIOR LIVING|INDEPENDENT LIVING|RETIREMENT|ELDERLY|THE AGED|SKILLED NURSING|NURSING (HOME|FACILITY|CENTER)|NURSING (AND )?REHAB\w*|REHAB\w* (AND )?NURSING|(JEWISH|LUTHERAN|MASONIC|BAPTIST|METHODIST|PRESBYTERIAN|CATHOLIC|CHRISTIAN) (HOMES?|MANOR|VILLAGE)|HOSPICE|CONTINUING CARE|CEREBRAL PALSY|EASTER ?SEALS?)\b/;
 export const HOSPITAL_NAME = /\b(HOSPITALS?|HEALTH ?SYSTEMS?|MEDICAL CENTER|UNIVERSITY|HEALTHCARE SYSTEM|REGIONAL HEALTH|COUNTY OF|DEPARTMENT OF|STATE OF|VETERANS)\b/;
 const SUFFIX = /\b(LLC|L L C|PLLC|P L L C|INC|INCORPORATED|CORP|CORPORATION|CO|LTD|LLP|LP|PC|P C|PA|P A|PSC|APC|SC|PLC|THE)\b/g;
 
@@ -87,6 +89,7 @@ export function classify(orgs: Org[], since: string, links = linker(orgs), extra
     if (o.enumerated < since) continue;
     const linked = links(o), related = linked.length, here = placeKey(o.street, o.zip), old = yearBefore(o.enumerated);
     if (HOSPITAL_NAME.test(tidy(`${o.name} ${o.parent}`))) { out.set(o.npi, { kind: "larger", reason: "Named like a hospital, health system or public agency", related }); continue; }
+    if (CARE_HOME_NAME.test(tidy(o.name))) { out.set(o.npi, { kind: "larger", reason: "Named like a nursing home, senior care or disability agency", related }); continue; }
     if (o.specialty === "UC" && !namedLikeClinic(o.name)) { out.set(o.npi, { kind: "doubtful", reason: "Registered as an urgent care, but the name does not describe a clinic", related }); continue; }
     if (related >= CHAIN) { out.set(o.npi, { kind: "larger", reason: `Linked to ${related} other registrations`, related }); continue; }
     // Certain links first, then the oldest, which says most about how long the owner has been around.

@@ -207,8 +207,10 @@ CREATE TABLE IF NOT EXISTS recent_clinician (
   practice     text NOT NULL,                     -- the one practice with the same phone or address, or ''
   practice_npi bigint,
   owner_id     bigint,                            -- its row in established_owner, when it has one
-  sure         boolean NOT NULL                   -- matched by phone, not just address
+  sure         boolean NOT NULL,                  -- matched by phone, not just address
+  institution  boolean NOT NULL DEFAULT false     -- the practice is a hospital, nursing home or similar
 );
+ALTER TABLE recent_clinician ADD COLUMN IF NOT EXISTS institution boolean NOT NULL DEFAULT false;
 -- Every extra location on the last run, to spot the next change.
 CREATE TABLE IF NOT EXISTS org_location (npi bigint PRIMARY KEY, keys text[] NOT NULL);
 

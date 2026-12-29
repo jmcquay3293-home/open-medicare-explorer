@@ -11,7 +11,7 @@ const match = (p: Person, orgs: Org[], owners: Partial<Owner>[] = []) => matchNe
 describe("matching new clinicians to practices", () => {
   const acme = org("1", "Acme PT", "5551"), rival = org("2", "Rival PT", "5551");
   it("trusts a phone number only one practice uses", () => {
-    expect(match(person("9", "5551"), [acme])).toEqual({ name: "Acme PT", npi: "1", owner: null, sure: true });
+    expect(match(person("9", "5551"), [acme])).toEqual({ name: "Acme PT", npi: "1", owner: null, sure: true, institution: false });
     expect(match(person("9", "5551"), [acme, rival])).toBeUndefined();
     expect(match(person("9", ""), [org("1", "Acme PT", "")])).toBeUndefined();
   });
@@ -34,6 +34,10 @@ describe("matching new clinicians to practices", () => {
   it("does not tie a new graduate to a university by its address", () => {
     expect(match(person("9", "", { place: placeKey("1 Main St", "14609") }), [org("1", "NEW YORK UNIVERSITY", "")])).toBeUndefined();
     expect(match(person("9", "5551"), [org("1", "NEW YORK UNIVERSITY", "5551")])).toMatchObject({ sure: true });
+  });
+  it("marks hospitals and nursing homes, which are not leads", () => {
+    const at = (name: string) => match(person("9", "5551"), [org("1", name, "5551")])!.institution;
+    expect(["MONTEFIORE MEDICAL CENTER", "THE UNITY HOSPITAL OF ROCHESTER", "JEWISH HOME OF ROCHESTER", "Hillside Nursing & Rehab", "Limitless Physical Therapy PC"].map(at)).toEqual([true, true, true, true, false]);
   });
   it("skips a practice in another field", () => {
     expect(match(person("9", "5551", { specialty: "CARD" }), [acme])).toBeUndefined();

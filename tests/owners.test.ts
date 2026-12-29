@@ -50,6 +50,9 @@ describe("owners", () => {
   it("tells hospitals and unclear clinics from practices", () => {
     const type = (name: string, specialty: string) => run([group("1", name, ["1"], "CDE")], [org("1", name, { specialty })])[0].type;
     expect(["Mercy Hospital", "Acme PT PC", "Family First Medical Center", "Big Clinic PA", "Peak Rehab LLC"].map((n, i) => type(n, ["PT", "PT", "FM", "", ""][i]))).toEqual(["hospital", "therapy", "physician", "other", "therapy"]);
+    // Found on the live list: these employ therapists, so they passed for therapy practices.
+    for (const n of ["Jewish Home of Rochester", "Reliant Senior Living LLC", "Riverview Lutheran Retirement Community", "United Cerebral Palsy of New York City Inc", "Fairport Baptist Homes", "Iroquois Nursing Home Inc"]) expect([n, type(n, "PT")]).toEqual([n, "care"]);
+    for (const n of ["PT and OT for Senior Rehab at Home PLLC", "County Physical Therapy LLC", "Atlantic Rehabilitation Center", "Excellent Homecare of NJ LLC", "Lifecare Physical Therapy"]) expect([n, type(n, "PT")]).toEqual([n, "therapy"]);
   });
   it("still lists a group whose registration is gone", () => {
     expect(run([group("1", "Gone PT PC", [], "CDE")], [])[0]).toMatchObject({ name: "Gone PT PC", offices: 0, state: "NY", phone: "", since: null });

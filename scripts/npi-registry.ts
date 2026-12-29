@@ -25,7 +25,7 @@ import { clinicOf, ANY_SPECIALTY } from "../lib/prospects/specialties";
 
 export const REGISTRY_DATASET = "New and growing practices (NPI registry)";
 /** Raise this when the matching rules change, so the next build works them out again. */
-export const REGISTRY_REV = 13;
+export const REGISTRY_REV = 14;
 export const SINCE = "2025-01-01";
 const log = (m: string) => console.log(`[npi] ${m}`);
 
@@ -258,8 +258,8 @@ async function storeOwners(db: Client, orgs: Map<string, Org>, people: Map<strin
   await db.query("TRUNCATE recent_clinician");
   for (let i = 0; i < recent.length; i += 5000) {
     const b = recent.slice(i, i + 5000), at = b.map((p) => found.get(p.npi));
-    await db.query("INSERT INTO recent_clinician SELECT * FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::date[], $6::text[], $7::bigint[], $8::bigint[], $9::boolean[])",
-      [b.map((p) => p.npi), b.map((p) => p.specialty), b.map((p) => p.city), b.map((p) => p.state), b.map((p) => p.enumerated), at.map((x) => x?.name ?? ""), at.map((x) => x?.npi ?? null), at.map((x) => x?.owner ?? null), at.map((x) => x?.sure ?? false)]);
+    await db.query("INSERT INTO recent_clinician SELECT * FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::date[], $6::text[], $7::bigint[], $8::bigint[], $9::boolean[], $10::boolean[])",
+      [b.map((p) => p.npi), b.map((p) => p.specialty), b.map((p) => p.city), b.map((p) => p.state), b.map((p) => p.enumerated), at.map((x) => x?.name ?? ""), at.map((x) => x?.npi ?? null), at.map((x) => x?.owner ?? null), at.map((x) => x?.sure ?? false), at.map((x) => x?.institution ?? false)]);
   }
   log(`new clinicians since ${since}: ${recent.length}, ${[...found.values()].filter((x) => x.sure).length} matched to a practice by phone and ${[...found.values()].filter((x) => !x.sure).length} by address only`);
   const mid = owners.filter((o) => o.clinicians >= SIZE[0] && o.clinicians <= SIZE[1]);
