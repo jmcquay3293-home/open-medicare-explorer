@@ -3,7 +3,7 @@ import { STATES } from "../states";
 
 export const DAYS = [{ id: "7", name: "Last 7 days" }, { id: "30", name: "Last 30 days" }, { id: "90", name: "Last 90 days" }] as const;
 export const NPI_TYPES = [{ id: "all", name: "Both types" }, { id: "2", name: "Type 2: practices" }, { id: "1", name: "Type 1: clinicians" }] as const;
-export const MATCHED = [{ id: "yes", name: "Only those matched to a practice" }, { id: "all", name: "Everyone" }] as const;
+export const MATCHED = [{ id: "yes", name: "Matched by phone" }, { id: "any", name: "Matched by phone or address" }, { id: "all", name: "Everyone" }] as const;
 /** Columns of the two tables, with the direction that is most useful first. */
 export const FEED_SORTS = { date: "desc", who: "asc", npi: "desc", event: "asc", discipline: "asc", clinic: "asc", city: "asc", size: "desc" } as const;
 export const GROUP_SORTS = { discipline: "asc", clinic: "asc", fresh: "desc", growing: "desc", people: "desc", matched: "desc" } as const;
