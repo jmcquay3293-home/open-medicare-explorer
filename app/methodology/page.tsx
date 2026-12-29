@@ -98,7 +98,7 @@ export default async function Methodology() {
       </section>
       <section className="space-y-3">
         <H>Prospects</H>
-        <p>This list comes from the national NPI registry (NPPES): organizations registered since January 1, 2025, by their main specialty. It is rebuilt every week from CMS&apos;s monthly file and the weekly files since.</p>
+        <p>This list comes from the national NPI registry (NPPES): organizations registered since January 1, 2025, by their main specialty. Physical therapy includes clinics registered as rehabilitation centers. It is rebuilt every week from CMS&apos;s monthly file and the weekly files since.</p>
         <ul className="list-disc space-y-2 pl-5">
           <li><strong>Likely new.</strong> No earlier registration has the same legal name in that state, the same official or the same phone number. An owner who registers several sites within a year also lands here, because that is a new owner.</li>
           <li><strong>Likely expanding.</strong> A registration at least a year older matches, at a different address, or an existing practice added a location. Added locations are tracked only from the first weekly update after this page launched.</li>

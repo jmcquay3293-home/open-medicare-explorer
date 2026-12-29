@@ -1,6 +1,6 @@
 /** What Athelas-style outpatient practices register as. `codes` are NUCC taxonomy prefixes. */
 export const SPECIALTIES = [
-  { id: "PT", clinic: "therapy", name: "Physical therapy and rehab", codes: ["2251", "261QP2000X", "261QR0400X", "261QR0401X"], start: true },
+  { id: "PT", clinic: "therapy", name: "Physical therapy", codes: ["2251", "261QP2000X", "261QR0400X", "261QR0401X"], start: true },
   { id: "OT", clinic: "therapy", name: "Occupational therapy", codes: ["225X"], start: true },
   { id: "SLP", clinic: "therapy", name: "Speech therapy", codes: ["235Z"], start: true },
   { id: "POD", clinic: "medical", name: "Podiatry", codes: ["213E", "261QP1100X"], start: true },
