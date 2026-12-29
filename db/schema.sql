@@ -76,6 +76,36 @@ CREATE TABLE IF NOT EXISTS psps_summary (
   PRIMARY KEY (hcpcs_code, modifier, provider_specialty_cd, data_year)
 );
 
+-- How individual clinicians use each code: 10th, 50th and 90th percentiles
+-- among those with the code on file. state is '' for the whole country.
+CREATE TABLE IF NOT EXISTS coding_peer (
+  profession     text NOT NULL,                   -- PT, OT, SLP, AUD, RD
+  state          text NOT NULL,
+  hcpcs_code     text NOT NULL,
+  billers        integer NOT NULL,
+  peers          integer NOT NULL,
+  services       bigint NOT NULL,
+  total_services bigint NOT NULL,
+  share_p10 real NOT NULL, share_p50 real NOT NULL, share_p90 real NOT NULL,
+  per_day_p10 real NOT NULL, per_day_p50 real NOT NULL, per_day_p90 real NOT NULL,
+  PRIMARY KEY (profession, state, hcpcs_code)
+);
+
+-- Groups that allied health clinicians assigned their billing to.
+CREATE TABLE IF NOT EXISTS practice (
+  pac_id bigint PRIMARY KEY,                      -- CMS's id for the business
+  name   text NOT NULL,
+  states text[] NOT NULL,
+  npis   text[] NOT NULL                          -- Type 2 NPIs; empty when CMS no longer lists the enrollment
+);
+CREATE TABLE IF NOT EXISTS practice_clinician (
+  npi    bigint NOT NULL,
+  pac_id bigint NOT NULL REFERENCES practice ON DELETE CASCADE,
+  sole   boolean NOT NULL,                        -- the only group on file all year
+  PRIMARY KEY (npi, pac_id)
+);
+CREATE INDEX IF NOT EXISTS practice_clinician_pac ON practice_clinician (pac_id);
+
 CREATE TABLE IF NOT EXISTS sync_metadata (
   dataset_name    text PRIMARY KEY,
   source_version  text,

@@ -1,4 +1,5 @@
 import "server-only";
+import { num } from "../cms/data-api";
 
 /** Live client for CMS's by-provider-and-service data on data.cms.gov. No key needed. */
 export interface ServiceRow {
@@ -8,14 +9,6 @@ export interface ServiceRow {
 export interface Utilization { rows: ServiceRow[]; specialty: string; zip: string; city: string; state: string; participating: boolean; truncated: boolean }
 
 const PAGE = 5000; // the API's maximum
-
-function num(row: Record<string, unknown>, field: string): number {
-  const v = row[field];
-  // A blank must never become 0: that would turn a missing price into a free one.
-  if (v === undefined || v === null || String(v).trim() === "" || !Number.isFinite(Number(v)))
-    throw new Error(`data.cms.gov: ${field} is missing or not a number`);
-  return Number(v);
-}
 
 export function toUtilization(raw: Record<string, unknown>[]): Utilization | null {
   if (raw.length === 0) return null;

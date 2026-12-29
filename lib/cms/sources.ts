@@ -86,6 +86,34 @@ export const PROVIDER_SOURCE = {
   url: "https://data.cms.gov/provider-summary-by-type-of-service/medicare-physician-other-practitioners/medicare-physician-other-practitioners-by-provider-and-service",
 };
 
+/** The same data for earlier years, for trends. Each id is that year's fixed release. */
+export const PROVIDER_YEARS: { year: number; uuid: string }[] = [
+  { year: 2019, uuid: "867b8ac7-ccb7-4cc9-873d-b24340d89e32" },
+  { year: 2020, uuid: "c957b49e-1323-49e7-8678-c09da387551d" },
+  { year: 2021, uuid: "31dc2c47-f297-4948-bfb4-075e1bec3a02" },
+  { year: 2022, uuid: "e650987d-01b7-4f09-b75e-b0b075afbf98" },
+  { year: 2023, uuid: "0e9f2f2b-7bf9-451a-912c-e02e654dd725" },
+  { year: 2024, uuid: PROVIDER_SOURCE.uuid },
+];
+
+/** Raise this when the coding pattern math changes, so it is worked out again. */
+export const CODING_LOADER_REV = 1;
+export const CODING_SOURCE = {
+  dataset: "Allied health coding ranges",
+  version: PROVIDER_SOURCE.version,
+  uuid: PROVIDER_SOURCE.uuid,
+  url: PROVIDER_SOURCE.url,
+};
+/** Which group each clinician assigned their billing to, at both ends of the billing year. */
+export const GROUP_SOURCE = {
+  dataset: "Clinician to group links",
+  version: "January 2024 and January 2025",
+  snapshots: ["df40e019-20dc-4a6f-96ae-8369a8c2da65", "a30bd9d4-1ad1-4bb1-b9d4-d31507095f47"],
+  url: "https://data.cms.gov/provider-characteristics/medicare-provider-supplier-enrollment/revalidation-clinic-group-practice-reassignment",
+};
+/** Turns a group's enrollment ID into its NPI. CMS keeps only recent releases, so this id is the latest one. */
+export const ENROLLMENT_UUID = "2457ea29-fc82-48b0-86ec-3b0755de7515";
+
 export const NPPES_SOURCE = {
   dataset: "NPPES NPI Registry",
   version: "API 2.1",
@@ -93,4 +121,4 @@ export const NPPES_SOURCE = {
 };
 
 /** How many rows sync_metadata holds when everything is in place. */
-export const DATASET_COUNT = PFS_SOURCES.length + 4;
+export const DATASET_COUNT = PFS_SOURCES.length + 6;

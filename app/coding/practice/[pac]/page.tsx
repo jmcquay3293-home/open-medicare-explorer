@@ -1,0 +1,90 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Alert, Cautions, CodingTable, count, Missing, missingCodes, PeerNote } from "@/components/coding-table";
+import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
+import { PROVIDER_SOURCE } from "@/lib/cms/sources";
+import { rowsForNpis } from "@/lib/coding/live";
+import { professionOf, PROFESSIONS } from "@/lib/coding/professions";
+import { choosePeers, getDescriptions, getPractice, getPracticeClinicians } from "@/lib/coding/queries";
+import type { NamedRow } from "@/lib/coding/rows";
+import { codeMix } from "@/lib/coding/stats";
+import { getLiveDataset } from "@/lib/queries";
+
+export const metadata: Metadata = { title: "Practice coding pattern", robots: { index: false } };
+const FIRST = 50;
+
+export default async function PracticeCoding({ params, searchParams }: PageProps<"/coding/practice/[pac]">) {
+  await connection();
+  const { pac } = await params, query = await searchParams;
+  if (!/^\d{6,12}$/.test(pac)) notFound();
+  const down = (what: string) => <div className="space-y-4"><p className="text-sm"><Link href="/coding" className="underline">Coding patterns</Link></p><Alert>{what} is not responding. Please try again in a minute.</Alert></div>;
+
+  let practice, clinicians, live;
+  try { [practice, clinicians, live] = await Promise.all([getPractice(pac), getPracticeClinicians(pac), getLiveDataset(PROVIDER_SOURCE.dataset)]); } catch (e) {
+    console.error("practice failed", e);
+    return down("The database");
+  }
+  if (!practice || !live) notFound();
+  const sole = clinicians.filter((c) => c.sole).map((c) => c.npi), shared = clinicians.length - sole.length;
+  let rows: NamedRow[];
+  try { rows = sole.length ? await rowsForNpis(live.uuid, sole) : []; } catch (e) {
+    console.error("practice billing failed", e);
+    return down("Medicare's billing data");
+  }
+
+  const people = Map.groupBy(rows, (r) => professionOf(r.type)?.id ?? "");
+  const choices = PROFESSIONS.map((p) => ({ p, rows: people.get(p.id) ?? [] })).map((x) => ({ ...x, npis: new Set(x.rows.map((r) => r.npi)).size })).filter((x) => x.npis > 0).sort((a, b) => b.npis - a.npis);
+  const pick = choices.find((x) => x.p.id === query.prof) ?? choices[0];
+  const head = (
+    <div>
+      <p className="text-sm"><Link href="/coding" className="underline">Coding patterns</Link></p>
+      <h1 className="mt-3 text-2xl font-semibold tracking-tight">{practice.name}</h1>
+      <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
+        <dt className="text-muted-foreground">Group NPI</dt><dd className="num">{practice.npis.length === 0 ? "Not in CMS's current enrollment list, so the group may have closed or changed since 2024" : practice.npis.map((n, i) => <span key={n}>{i > 0 && ", "}<Link className="underline" prefetch={false} href={`/providers/${n}`}>{n}</Link></span>)}</dd>
+        <dt className="text-muted-foreground">Enrolled in</dt><dd>{practice.states.join(", ")}</dd>
+        <dt className="text-muted-foreground">Clinicians counted</dt><dd>{count(sole.length)} of {count(clinicians.length)} linked.{shared > 0 && ` The other ${count(shared)} also had another group in 2024, so their services could belong elsewhere and are left out.`}</dd>
+      </dl>
+    </div>
+  );
+  if (!pick) return <div className="space-y-6">{head}<p className="max-w-3xl">Every clinician linked to this group also had another group in 2024, so CMS&apos;s data cannot show this group&apos;s own pattern.</p></div>;
+
+  const mix = codeMix(pick.rows);
+  const states = [...Map.groupBy(pick.rows, (r) => r.state)].map(([s, r]) => ({ s, n: new Set(r.map((x) => x.npi)).size })).sort((a, b) => b.n - a.n);
+  let peers, names;
+  try {
+    // A group spread over several states has no single set of state peers.
+    peers = await choosePeers(pick.p.id, states[0].s, query.peers === "us" || states.length > 1);
+    names = await getDescriptions([...mix.codes.map((c) => c.code), ...missingCodes(peers.rows)]);
+  } catch (e) {
+    console.error("practice peers failed", e);
+    return down("The database");
+  }
+  const url = (extra: Record<string, string>) => `/coding/practice/${pac}?${new URLSearchParams({ prof: pick.p.id, ...extra })}`;
+  const team = [...Map.groupBy(pick.rows, (r) => r.npi)].map(([npi, r]) => ({ npi, name: r[0].name, city: `${r[0].city}, ${r[0].state}`, mix: codeMix(r) })).sort((a, b) => b.mix.services - a.mix.services);
+  return (
+    <div className="space-y-10">
+      {head}
+      <section aria-labelledby="mix">
+        <h2 id="mix" className="text-lg font-semibold">Estimated code mix, {pick.p.name.toLowerCase()}, {live.version}</h2>
+        {choices.length > 1 && <p className="text-sm">Also here: {choices.filter((x) => x !== pick).map((x, i) => <span key={x.p.id}>{i > 0 && ", "}<Link className="underline" prefetch={false} href={`/coding/practice/${pac}?prof=${x.p.id}`}>{x.p.name.toLowerCase()} ({count(x.npis)})</Link></span>)}</p>}
+        <p className="text-sm text-muted-foreground">{count(mix.services)} services from {count(pick.npis)} {pick.npis === 1 ? "clinician" : "clinicians"}.</p>
+        <PeerNote rows={peers.rows} state={peers.state} name={pick.p.name} href={states.length === 1 && (peers.state || query.peers === "us") ? { state: url({}), us: url({ peers: "us" }) } : null} />
+        {pick.npis > 1 && <p className="text-sm text-muted-foreground">The ranges describe single clinicians. A group averages its people, so it should rarely fall outside them.</p>}
+        <CodingTable mix={mix} peers={peers.rows} names={names} group />
+        <Missing mix={mix} peers={peers.rows} names={names} />
+      </section>
+      <section aria-labelledby="team">
+        <h2 id="team" className="text-lg font-semibold">Clinicians counted</h2>
+        <Table className="num mt-3">
+          <thead><TableRow><TableHead>Name</TableHead><TableHead>Location</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="pr-0">Top codes</TableHead></TableRow></thead>
+          <tbody>{team.slice(0, query.all === "1" ? undefined : FIRST).map((t) => (
+            <TableRow key={t.npi}><TableCell><Link className="font-medium underline" prefetch={false} href={`/coding/${t.npi}`}>{t.name}</Link></TableCell><TableCell>{t.city}</TableCell><TableCell className="text-right">{count(t.mix.services)}</TableCell><TableCell className="pr-0">{t.mix.codes.slice(0, 3).map((c) => `${c.code} ${Math.round(c.share * 100)}%`).join(", ")}</TableCell></TableRow>))}</tbody>
+        </Table>
+        {query.all !== "1" && team.length > FIRST && <p className="mt-3 text-sm"><Link className="underline" prefetch={false} href={url({ all: "1" })}>Show all {count(team.length)}</Link></p>}
+      </section>
+      <Cautions group />
+    </div>
+  );
+}

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
+import { MIN_BILLERS } from "@/lib/coding/stats";
 import { getSyncRows, type SyncRow } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Methodology" };
@@ -64,6 +65,18 @@ export default async function Methodology() {
           <li><strong>Missing services.</strong> CMS leaves out any service a provider gave to 10 or fewer Medicare patients, so totals run low. Medicare Advantage and private insurance are not in this data.</li>
           <li><strong>A difference is not an error.</strong> The data does not show modifiers. Assistants, both-sides procedures and visits shared between a doctor and a nurse practitioner all move the average.</li>
           <li><strong>Denials.</strong> The denial rate is national for the code. CMS does not publish denials for individual providers.</li>
+        </ul>
+      </section>
+      <section className="space-y-3">
+        <H>Coding patterns</H>
+        <p>These pages cover physical and occupational therapists, speech-language pathologists, audiologists and dietitians. The numbers come from the same 2024 billing data as the provider pages.</p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li><strong>Share of services.</strong> A code&apos;s services divided by all of the clinician&apos;s services on file, drugs excluded. Timed therapy codes count one service per 15-minute unit, and other codes count one per session, so a share is not a share of time.</li>
+          <li><strong>Per patient day.</strong> Services divided by patient days. One patient seen on one day is one patient day.</li>
+          <li><strong>Peer ranges.</strong> The 10th to 90th percentile of individual clinicians in the same profession who have that code on file. A code needs at least {MIN_BILLERS} such clinicians. State peers are used when a state has at least 50 clinicians, otherwise national ones. By design, about 1 in 5 clinicians falls outside the range for any code.</li>
+          <li><strong>Groups.</strong> CMS lists billing under the clinician. Groups are linked through CMS&apos;s record of who assigned their billing to whom, using the January 2024 and January 2025 files. A clinician counts toward a group only if it is the only group in both files. A group joined and left between those dates would be missed, and so would services a clinician billed on their own.</li>
+          <li><strong>Group NPIs.</strong> These come from CMS&apos;s current enrollment list, so groups that have since closed may have none.</li>
+          <li><strong>What is missing.</strong> Therapy billed by nursing homes, hospitals, rehabilitation agencies and home health agencies is not in this data. Neither are modifiers for individual clinicians.</li>
         </ul>
       </section>
       <section className="space-y-3">

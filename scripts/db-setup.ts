@@ -11,10 +11,14 @@ import { Readable } from "node:stream";
 import { unzipSync, strFromU8 } from "fflate";
 import { Client } from "pg";
 import { aggregatePsps, parseGpci, parseOppsCap, parseRvu, parseZip5, type GpciRow, type RvuRow } from "../lib/cms/parse";
+import { apiQuery, API_MAX_IN, API_MAX_ROWS, asRows, dataUrl, statsUrl, str, type Filters, type RawRow } from "../lib/cms/data-api";
+import { PROFESSIONS } from "../lib/coding/professions";
+import { CODING_COLUMNS, GROUP_COLUMNS, toCodingRow, toGroupRow } from "../lib/coding/rows";
+import { buildLinks, buildPeers, type GroupRow, type PeerRow } from "../lib/coding/stats";
 import { secureUrl } from "../lib/connection";
 import { applyWorkFloor, calculatePayment } from "../lib/pfs/payment";
 import { isPayable } from "../lib/pfs/rules";
-import { EXPECTED_FILE_CF, NPPES_SOURCE, PFS_LOADER_REV, PFS_SOURCES, PROVIDER_SOURCE, PSPS_SOURCE, ZIP_LOADER_REV, ZIP_SOURCE, type PfsSource } from "../lib/cms/sources";
+import { CODING_LOADER_REV, CODING_SOURCE, ENROLLMENT_UUID, EXPECTED_FILE_CF, GROUP_SOURCE, NPPES_SOURCE, PFS_LOADER_REV, PFS_SOURCES, PROVIDER_SOURCE, PSPS_SOURCE, ZIP_LOADER_REV, ZIP_SOURCE, type PfsSource } from "../lib/cms/sources";
 
 const deploy = process.argv.includes("--deploy");
 const log = (m: string) => console.log(`[db] ${m}`);
@@ -195,6 +199,105 @@ async function loadPsps(db: Client): Promise<number> {
   return groups.length;
 }
 
+async function inParallel<T, R>(items: T[], width: number, work: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(width, items.length) }, async () => {
+    while (next < items.length) { const i = next++; out[i] = await work(items[i]); }
+  }));
+  return out;
+}
+
+async function getJson(url: string): Promise<unknown> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+      if (!res.ok) throw new Error(`data.cms.gov answered ${res.status}`);
+      return await res.json();
+    } catch (e) {
+      if (attempt === 4) throw e;
+      await new Promise((r) => setTimeout(r, 3000 * attempt));
+    }
+  }
+}
+
+/** Every row that fits the filters. Fails unless the number of rows is what CMS says it should be. */
+async function fetchAll(uuid: string, filters: Filters, columns: readonly string[]): Promise<RawRow[]> {
+  const found = Number(((await getJson(statsUrl(uuid, apiQuery(filters)))) as { found_rows?: unknown }).found_rows);
+  if (!Number.isInteger(found) || found < 1) throw new Error(`No rows for ${JSON.stringify(filters)}`);
+  const offsets = Array.from({ length: Math.ceil(found / API_MAX_ROWS) }, (_, i) => i * API_MAX_ROWS);
+  const pages = await inParallel(offsets, 4, async (offset) => {
+    const q = apiQuery(filters, columns);
+    q.set("size", String(API_MAX_ROWS)); q.set("offset", String(offset));
+    return asRows(await getJson(dataUrl(uuid, q)));
+  });
+  const rows = pages.flat();
+  if (rows.length !== found) throw new Error(`Expected ${found} rows for ${JSON.stringify(filters)}, got ${rows.length}`);
+  return rows;
+}
+
+/** Works out peer ranges from every allied health billing row. The rows themselves are not stored. */
+async function loadCoding(db: Client): Promise<number> {
+  const out: [string, PeerRow][] = [];
+  for (const p of PROFESSIONS) {
+    const rows = (await fetchAll(CODING_SOURCE.uuid, { contains: { Rndrng_Prvdr_Type: p.match } }, CODING_COLUMNS.filter((c) => !/Name|City/.test(c)))).map(toCodingRow);
+    const keys = new Set(rows.map((r) => `${r.npi}|${r.code}|${r.facility}`));
+    if (keys.size !== rows.length) throw new Error(`${p.name}: ${rows.length - keys.size} repeated rows, so some pages overlapped and others are missing`);
+    const peers = buildPeers(rows);
+    const us = peers.find((r) => r.state === "");
+    log(`${p.name}: ${rows.length} rows typed ${[...new Set(rows.map((r) => r.type))].join(" / ")}; ${us?.peers} individuals, ${new Set(rows.filter((r) => r.organization).map((r) => r.npi)).size} organizations`);
+    for (const r of peers) out.push([p.id, r]);
+  }
+  await db.query("TRUNCATE coding_peer");
+  await insertAll(db, "coding_peer", {
+    profession: "text", state: "text", hcpcs_code: "text", billers: "integer", peers: "integer", services: "bigint", total_services: "bigint",
+    share_p10: "real", share_p50: "real", share_p90: "real", per_day_p10: "real", per_day_p50: "real", per_day_p90: "real",
+  }, out.map(([id, r]) => [id, r.state, r.code, r.billers, r.peers, Math.round(r.services), Math.round(r.totalServices), ...r.share, ...r.perDay]));
+  return out.length;
+}
+
+async function loadGroups(db: Client): Promise<number> {
+  const keep = new Set<string>();
+  const snapshots: GroupRow[][] = GROUP_SOURCE.snapshots.map(() => []);
+  for (const p of PROFESSIONS) {
+    for (const r of await fetchAll(CODING_SOURCE.uuid, { contains: { Rndrng_Prvdr_Type: p.match } }, ["Rndrng_NPI"])) keep.add(str(r, "Rndrng_NPI"));
+    for (const [i, uuid] of GROUP_SOURCE.snapshots.entries()) {
+      const raw = await fetchAll(uuid, { contains: { "Individual Specialty Description": p.match } }, GROUP_COLUMNS);
+      for (const r of raw) { const g = toGroupRow(r); if (g) snapshots[i].push(g); }
+    }
+  }
+  log(`group links: ${keep.size} billing clinicians, ${snapshots.map((s) => s.length).join(" and ")} link rows`);
+  const links = buildLinks(snapshots, keep);
+
+  const ids = [...new Set(links.practices.flatMap((p) => p.enrollmentIds))];
+  const batches = Array.from({ length: Math.ceil(ids.length / API_MAX_IN) }, (_, i) => ids.slice(i * API_MAX_IN, (i + 1) * API_MAX_IN));
+  const npiOf = new Map<string, Set<string>>();
+  await inParallel(batches, 4, async (batch) => {
+    const q = apiQuery({ in: { ENRLMT_ID: batch } }, ["ENRLMT_ID", "NPI"]);
+    q.set("size", String(API_MAX_ROWS));
+    for (const r of asRows(await getJson(dataUrl(ENROLLMENT_UUID, q)))) {
+      const id = str(r, "ENRLMT_ID"), npi = str(r, "NPI");
+      if (/^\d{10}$/.test(npi)) npiOf.set(id, (npiOf.get(id) ?? new Set()).add(npi));
+    }
+  });
+  const practices = links.practices.map((p) => ({ ...p, npis: [...new Set(p.enrollmentIds.flatMap((id) => [...(npiOf.get(id) ?? [])]))].sort() }));
+  const linked = new Set(links.clinicians.map((c) => c.npi)).size, sole = links.clinicians.filter((c) => c.sole).length;
+  log(`group links: ${practices.length} groups, ${practices.filter((p) => p.npis.length).length} with an NPI; ${linked} of ${keep.size} clinicians linked, ${sole} to one group only`);
+  if (sole === 0) throw new Error("No clinician has a single group, so the group files were misread");
+
+  await db.query("TRUNCATE practice, practice_clinician");
+  // Arrays of arrays cannot go through unnest, so lists travel as text.
+  for (let i = 0; i < practices.length; i += 5000) {
+    const b = practices.slice(i, i + 5000);
+    await db.query(
+      `INSERT INTO practice (pac_id, name, states, npis)
+       SELECT p, n, string_to_array(s, ','), string_to_array(i, ',') FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[]) t(p, n, s, i)`,
+      [b.map((p) => p.pacId), b.map((p) => p.name), b.map((p) => p.states.join(",")), b.map((p) => p.npis.join(","))]);
+  }
+  await insertAll(db, "practice_clinician", { npi: "bigint", pac_id: "bigint", sole: "boolean" }, links.clinicians.map((c) => [c.npi, c.pacId, c.sole]));
+  return links.clinicians.length;
+}
+
 async function main() {
   const url = process.env.DATABASE_URL_UNPOOLED;
   if (!url) {
@@ -231,6 +334,8 @@ async function main() {
         { dataset: `Physician Fee Schedule ${s.quarter}`, version: s.version, url: s.url, rev: PFS_LOADER_REV }, () => loadPfs(db, s)]),
       [{ dataset: "ZIP Code to Carrier Locality", version: ZIP_SOURCE.version, url: ZIP_SOURCE.url, rev: ZIP_LOADER_REV }, () => loadZips(db)],
       [{ dataset: "Physician/Supplier Procedure Summary", version: PSPS_SOURCE.version, url: PSPS_SOURCE.url, uuid: PSPS_SOURCE.uuid }, () => loadPsps(db)],
+      [{ ...CODING_SOURCE, rev: CODING_LOADER_REV }, () => loadCoding(db)],
+      [{ dataset: GROUP_SOURCE.dataset, version: GROUP_SOURCE.version, url: GROUP_SOURCE.url, uuid: GROUP_SOURCE.snapshots[1], rev: CODING_LOADER_REV }, () => loadGroups(db)],
     ];
     for (const [source, load] of jobs) {
       try {

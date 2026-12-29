@@ -6,11 +6,11 @@ import { SubmitButton } from "@/components/submit-button";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isValidNpi } from "@/lib/providers/npi";
+import { STATES } from "@/lib/states";
 import { searchProviders, type Provider } from "@/lib/providers/nppes";
 
 export const metadata: Metadata = { title: "Provider lookup", description: "Find a provider and compare what Medicare allowed with the fee schedule." };
 
-const STATES = "AK AL AR AZ CA CO CT DC DE FL GA GU HI IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ NM NV NY OH OK OR PA PR RI SC SD TN TX UT VA VI VT WA WI WV WY".split(" ");
 const Alert = ({ children }: { children: React.ReactNode }) => <p role="alert" className="rounded-md bg-warning p-4 text-warning-foreground">{children}</p>;
 
 export default async function ProvidersPage({ searchParams }: PageProps<"/providers">) {

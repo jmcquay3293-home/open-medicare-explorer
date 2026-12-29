@@ -16,9 +16,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <header className="border-b bg-card">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
             <Link href="/" className="font-semibold">Open Medicare Explorer</Link>
-            <nav aria-label="Main" className="flex gap-5 text-sm">
+            <nav aria-label="Main" className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
               <Link href="/" className="hover:underline">Calculator</Link>
               <Link href="/providers" className="hover:underline">Providers</Link>
+              <Link href="/coding" className="hover:underline">Coding patterns</Link>
               <Link href="/methodology" className="hover:underline">Methodology</Link>
               <a href="https://github.com/jmcquay3293-home/open-medicare-explorer" className="hover:underline">Source code</a>
             </nav>

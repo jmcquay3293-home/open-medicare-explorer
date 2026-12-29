@@ -2,7 +2,7 @@
 
 Look up what Medicare pays for a CPT or HCPCS code, see every step of the math, and check how often Medicare denies it nationally. The plan and roadmap are in [PROJECT.md](PROJECT.md).
 
-**Status:** Phases 1 and 2: the fee and denial calculator, and the provider lookup.
+**Status:** Phases 1 and 2, plus coding patterns: the fee and denial calculator, the provider lookup, and how allied health clinicians and practices code compared with peers.
 
 ## Run it on your computer
 
@@ -24,6 +24,7 @@ npm run dev        # opens at http://localhost:3000
 | --- | --- |
 | `lib/pfs/payment.ts` | The payment formula, in exact decimal arithmetic |
 | `lib/providers/` | Live NPPES and data.cms.gov lookups, and the comparison with the fee schedule |
+| `lib/coding/` | Coding patterns: peer ranges, links between clinicians and groups, and the practice ranking |
 | `lib/cms/sources.ts` | Which CMS releases are loaded, and the dates they cover |
 | `lib/cms/parse.ts` | Reads the CMS files, and stops if the numbers do not add up |
 | `db/schema.sql` | Database tables |
