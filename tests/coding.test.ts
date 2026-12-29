@@ -74,7 +74,8 @@ describe("group links", () => {
     const r = rankBillers([use("1", 110), use("2", 500), use("3", 40), use("4", 70), use("5", 9)],
       [link("1", "A", true), link("2", "A", false), link("2", "B", false), link("5", "C", false)],
       [{ npi: "3", name: "S", city: "", organization: false }, { npi: "4", name: "O", city: "", organization: true }]);
-    expect(r.rows.map((x) => [x.kind, x.id, x.services, x.clinicians, x.unclear])).toEqual([["practice", "A", 110, 1, 1], ["organization", "4", 70, 1, 0], ["individual", "3", 40, 1, 0]]);
+    expect(r.rows.map((x) => [x.kind, x.id, x.services, x.clinicians, x.unclear, x.most])).toEqual([
+      ["practice", "A", 110, 1, 1, 610], ["organization", "4", 70, 1, 0, 70], ["individual", "3", 40, 1, 0, 40], ["practice", "B", 0, 0, 1, 500], ["practice", "C", 0, 0, 1, 9]]);
     expect(r.unplaced).toEqual({ clinicians: 2, services: 509 });
     expect(r.rows.reduce((s, x) => s + x.services, 0) + r.unplaced.services).toBe(r.total);
   });

@@ -111,11 +111,11 @@ async function Finder({ profession, state, code, all }: { profession: Profession
     <div className="space-y-3 pt-2">
       <h3 className="font-semibold">{code}{name && ` ${name}`}: {profession.name.toLowerCase()} in {state}, 2024</h3>
       <div className="max-w-3xl space-y-1 text-sm text-muted-foreground">
-        <p>{count(found.total)} services on file. {found.unplaced.clinicians > 0 && <>{pct(found.unplaced.services / found.total)} came from {count(found.unplaced.clinicians)} {found.unplaced.clinicians === 1 ? "clinician" : "clinicians"} whose group is unclear, usually because they had more than one. Those services are not in any total below, so a practice that shares staff ranks lower than it should.</>}</p>
-        <p>Group totals are estimates. Rank shows volume, not quality or a problem.{peer && ` The usual range per patient day in ${state} is ${peer.perDay[0].toFixed(2)} to ${peer.perDay[2].toFixed(2)}.`}</p>
+        <p>{count(found.total)} services on file. {found.unplaced.clinicians > 0 && <>{pct(found.unplaced.services / found.total)} came from {count(found.unplaced.clinicians)} {found.unplaced.clinicians === 1 ? "clinician" : "clinicians"} whose group is unclear, usually because they had more than one. Practices are ranked by the services that can be placed with them. The high end adds everything from their unclear clinicians, so the same service can appear in more than one high end.</>}</p>
+        <p>Rank shows volume, not quality or a problem.{peer && ` The usual range per patient day in ${state} is ${peer.perDay[0].toFixed(2)} to ${peer.perDay[2].toFixed(2)}.`}</p>
       </div>
-      <Table className="num min-w-[48rem]">
-        <thead><TableRow><TableHead className="text-right">Rank</TableHead><TableHead>Name</TableHead><TableHead>City</TableHead><TableHead>NPI</TableHead><TableHead className="text-right">Clinicians counted</TableHead><TableHead className="text-right">Unclear, not counted</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="pr-0 text-right">Per patient day</TableHead></TableRow></thead>
+      <Table className="num min-w-[56rem]">
+        <thead><TableRow><TableHead className="text-right">Rank</TableHead><TableHead>Name</TableHead><TableHead>City</TableHead><TableHead>NPI</TableHead><TableHead className="text-right">Clinicians counted</TableHead><TableHead className="text-right">Unclear clinicians</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">High end</TableHead><TableHead className="pr-0 text-right">Per patient day</TableHead></TableRow></thead>
         <tbody>{shown.map((r, i) => (
           <TableRow key={r.kind + r.id}>
             <TableCell className="text-right">{i + 1}</TableCell>
@@ -125,10 +125,10 @@ async function Finder({ profession, state, code, all }: { profession: Profession
             <TableCell className="text-right">{r.kind === "organization" ? "" : count(r.clinicians)}</TableCell>
             <TableCell className="text-right">{r.unclear > 0 ? count(r.unclear) : ""}</TableCell>
             <TableCell className="text-right">{count(r.services)}</TableCell>
+            <TableCell className="text-right">{r.most > r.services ? count(r.most) : ""}</TableCell>
             <TableCell className="pr-0 text-right">{r.days > 0 && (r.services / r.days).toFixed(2)}</TableCell>
           </TableRow>))}</tbody>
       </Table>
-      {found.rows.length === 0 && <p className="text-sm">The group is unclear for every clinician with this code, so nobody can be ranked.</p>}
       {shown.length < found.rows.length && <p className="text-sm"><Link className="underline" prefetch={false} href={`/coding?${new URLSearchParams({ prof: profession.id, state, code, all: "1" })}`}>Show all {count(found.rows.length)}</Link></p>}
     </div>
   );

@@ -66,7 +66,7 @@ async function insertAll(db: Client, table: string, cols: Record<string, string>
 
 async function loadOnce(
   db: Client,
-  s: { dataset: string; version: string; url: string; uuid?: string; rev?: number },
+  s: { dataset: string; version: string; url: string; uuid?: string; rev?: number; tables?: string[] },
   load: () => Promise<number>,
 ) {
   const rev = s.rev ?? 1;
@@ -76,6 +76,8 @@ async function loadOnce(
   await db.query("BEGIN");
   try {
     const count = await load();
+    // Bulk loads leave indexes about a third larger than they need to be.
+    for (const t of s.tables ?? []) await db.query(`REINDEX TABLE ${t}`);
     await db.query(
       `INSERT INTO sync_metadata (dataset_name, source_version, active_cms_uuid, source_url, row_count, loader_rev, last_checked_at, last_updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, now(), now())
@@ -409,9 +411,9 @@ async function main() {
       ...PFS_SOURCES.map((s): (typeof jobs)[number] => [
         { dataset: `Physician Fee Schedule ${s.quarter}`, version: s.version, url: s.url, rev: PFS_LOADER_REV }, () => loadPfs(db, s)]),
       [{ dataset: "ZIP Code to Carrier Locality", version: ZIP_SOURCE.version, url: ZIP_SOURCE.url, rev: ZIP_LOADER_REV }, () => loadZips(db)],
-      [{ dataset: "Physician/Supplier Procedure Summary", version: PSPS_SOURCE.version, url: PSPS_SOURCE.url, uuid: PSPS_SOURCE.uuid }, () => loadPsps(db)],
+      [{ dataset: "Physician/Supplier Procedure Summary", version: PSPS_SOURCE.version, url: PSPS_SOURCE.url, uuid: PSPS_SOURCE.uuid, tables: ["psps_summary"] }, () => loadPsps(db)],
       [{ ...CODING_SOURCE, rev: CODING_LOADER_REV }, () => loadCoding(db)],
-      [{ dataset: GROUP_SOURCE.dataset, version: GROUP_SOURCE.version, url: GROUP_SOURCE.url, uuid: GROUP_SOURCE.snapshots[1], rev: CODING_LOADER_REV }, () => loadGroups(db)],
+      [{ dataset: GROUP_SOURCE.dataset, version: GROUP_SOURCE.version, url: GROUP_SOURCE.url, uuid: GROUP_SOURCE.snapshots[1], rev: CODING_LOADER_REV, tables: ["practice_clinician"] }, () => loadGroups(db)],
     ];
     for (const [source, load] of jobs) {
       try {
