@@ -88,7 +88,7 @@ export default async function Methodology() {
         <ul className="list-disc space-y-2 pl-5">
           <li><strong>Likely new.</strong> No earlier registration has the same legal name in that state, the same official or the same phone number. A longtime solo clinician who has just formed a company also lands here.</li>
           <li><strong>Likely expanding.</strong> An earlier registration matches, at a different address, or an existing practice added a location. Added locations are tracked only from the first weekly update after this page launched.</li>
-          <li><strong>Likely paperwork.</strong> An earlier registration matches at the same street address. That usually means a new tax ID, a sale or a second billing entity.</li>
+          <li><strong>Likely paperwork.</strong> An earlier registration matches at the same street address, or already lists that address as one of its locations. That usually means a new tax ID, a sale or a second billing entity.</li>
           <li><strong>Larger organization.</strong> Ten or more linked registrations, or a name like a hospital, health system or public agency.</li>
           <li><strong>Officials.</strong> A match on an official needs the same phone number, or the same name, state and specialty. Two people can still share a name.</li>
           <li><strong>Owner size.</strong> The larger of two counts, across every registration with the same legal name in the state, the same phone number, or the same official and official&apos;s phone. A match on an official&apos;s name alone is shown as possible and not counted.</li>

@@ -61,8 +61,12 @@ export function sizeOwner(o: Org, linked: Linked[], extra: (npi: string) => stri
   return { clinicians, sites: sites.size, medicare, possible, size: best === 0 || (best === 1 && possible > 0) ? null : best };
 }
 
-/** Judges each organization registered since `since` against everything registered before it. */
-export function classify(orgs: Org[], since: string, links = linker(orgs)): Map<string, Verdict> {
+/**
+ * Judges each organization registered since `since` against everything registered
+ * before it. `extra` gives the other addresses a registration lists: an office its
+ * owner already listed is not a new one just because it got its own NPI.
+ */
+export function classify(orgs: Org[], since: string, links = linker(orgs), extra: (npi: string) => string[] = () => []): Map<string, Verdict> {
   const earlier = (a: Org, b: Org) => a.enumerated < b.enumerated || (a.enumerated === b.enumerated && a.npi < b.npi);
   const out = new Map<string, Verdict>();
   for (const o of orgs) {
@@ -71,9 +75,10 @@ export function classify(orgs: Org[], since: string, links = linker(orgs)): Map<
     if (HOSPITAL.test(tidy(`${o.name} ${o.parent}`))) { out.set(o.npi, { kind: "larger", reason: "Named like a hospital, health system or public agency", related }); continue; }
     if (related >= CHAIN) { out.set(o.npi, { kind: "larger", reason: `Linked to ${related} other registrations`, related }); continue; }
     const before = linked.filter((x) => earlier(x.org, o)).sort((a, b) => (earlier(a.org, b.org) ? 1 : -1));
-    const same = before.find((x) => here && placeKey(x.org.street, x.org.zip) === here), other = before[0];
+    const same = before.find((x) => here && placeKey(x.org.street, x.org.zip) === here), listed = before.find((x) => here && extra(x.org.npi).includes(here)), other = before[0];
     const say = (x: Linked) => `${x.org.name} (registered ${x.org.enumerated.slice(0, 4)}) has ${x.how}${x.sure ? "" : ". A possible match only"}`;
     out.set(o.npi, same ? { kind: "paperwork", reason: `At the same address, ${say(same)}`, related }
+      : listed ? { kind: "paperwork", reason: `Not a new address: ${listed.org.name} (registered ${listed.org.enumerated.slice(0, 4)}) already lists it`, related }
       : other ? { kind: "expanding", reason: `At another address, ${say(other)}`, related }
       : { kind: "new", reason: o.parent ? `No earlier registration found. Lists ${o.parent} as its parent` : "No earlier registration found with this name, official or phone", related });
   }

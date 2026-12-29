@@ -39,6 +39,12 @@ describe("lead types", () => {
     expect(judge(base, org("2", "2025-06-01", { name: "ALPHA PT, LLC", street: "1 Main Street Suite 2" }))).toEqual({ 2: "paperwork" });
     expect(judge(base, org("2", "2025-06-01", { name: "ALPHA PT LLC", state: "TX", zip: "75001" }))).toEqual({ 2: "new" }); // same name, other state
   });
+  it("does not call an office new when its owner already listed the address", () => {
+    const base = org("1", "2012-01-01", { name: "East OT PLLC" }), office = org("2", "2025-11-13", { name: "East OT PLLC", street: "77 Centre Ave Ste 312" });
+    const all = [base, office], run = (listed: string[]) => classify(all, "2025-01-01", linker(all), (n) => (n === "1" ? listed : [])).get("2");
+    expect(run(["77 CENTRE AVE|14609"])).toMatchObject({ kind: "paperwork", reason: expect.stringContaining("already lists it") });
+    expect(run(["5 OTHER ST|14609"])).toMatchObject({ kind: "expanding" });
+  });
   it("does not link practices that only share a building", () => {
     expect(judge(org("1", "2015-01-01", { street: "5 Medical Plaza Ste 1" }), org("2", "2025-06-01", { street: "5 Medical Plaza Ste 2" }))).toEqual({ 2: "new" });
   });

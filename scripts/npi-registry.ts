@@ -22,7 +22,7 @@ import { ANY_SPECIALTY } from "../lib/prospects/specialties";
 
 export const REGISTRY_DATASET = "New and growing practices (NPI registry)";
 /** Raise this when the matching rules change, so the next build works them out again. */
-export const REGISTRY_REV = 2;
+export const REGISTRY_REV = 3;
 export const SINCE = "2025-01-01";
 const log = (m: string) => console.log(`[npi] ${m}`);
 
@@ -126,7 +126,8 @@ export async function syncRegistry(databaseUrl: string): Promise<number> {
     const orgs = new Map(batches.flatMap((b) => [...b.orgs])), places = new Map(batches.flatMap((b) => [...b.places]));
     const nearby = new Map<string, number>();
     for (const b of batches) for (const p of b.people.values()) { const k = `${p.place}|${p.specialty}`; nearby.set(k, (nearby.get(k) ?? 0) + 1); }
-    const links = linker([...orgs.values()]), verdicts = classify([...orgs.values()], SINCE, links);
+    const extra = (npi: string) => (places.get(npi) ?? []).map((p) => placeKey(p.street, p.zip));
+    const links = linker([...orgs.values()]), verdicts = classify([...orgs.values()], SINCE, links, extra);
     const asOf = batches.map((b) => b.to).sort().at(-1)!;
     const db = new Client({ connectionString: secureUrl(databaseUrl) });
     await db.connect();
