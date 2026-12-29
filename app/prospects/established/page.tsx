@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { Alert, count } from "@/components/coding-table";
-import { Boxes } from "@/components/prospects";
+import { Boxes, MoreFilters, names } from "@/components/prospects";
 import { linkButton, Pager } from "@/components/ui/page";
 import { SubmitButton } from "@/components/submit-button";
 import { Input, NativeSelect } from "@/components/ui/input";
@@ -32,18 +32,20 @@ export default async function EstablishedPage({ searchParams }: PageProps<"/pros
       </div>
       <Form action="/prospects/established" key={ownerQuery(f)} className="space-y-4 rounded-lg border bg-card p-4">
         <input type="hidden" name="go" value="1" />
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-4 xl:grid-cols-[repeat(6,minmax(0,1fr))_auto]">
           <div className="space-y-1.5"><Label htmlFor="state">State</Label><NativeSelect id="state" name="state" defaultValue={f.state}><option value="">All states</option>{STATES.map((s) => <option key={s}>{s}</option>)}</NativeSelect></div>
           <div className="space-y-1.5"><Label htmlFor="city">City</Label><Input id="city" name="city" defaultValue={f.city} maxLength={40} autoComplete="off" /></div>
           <div className="space-y-1.5"><Label htmlFor="size">Size</Label><NativeSelect id="size" name="size" defaultValue={f.size}>{OWNER_SIZES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</NativeSelect></div>
           <div className="space-y-1.5"><Label htmlFor="places">Therapy locations</Label><NativeSelect id="places" name="places" defaultValue={f.places}>{OWNER_PLACES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</NativeSelect></div>
           <div className="space-y-1.5"><Label htmlFor="sort">Rank by</Label><NativeSelect id="sort" name="sort" defaultValue={f.sort}>{OWNER_SORTS.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</NativeSelect></div>
           <div className="space-y-1.5"><Label htmlFor="q">Name</Label><Input id="q" name="q" defaultValue={f.q} maxLength={80} autoComplete="off" /></div>
+          <SubmitButton label="Show practices" busy="Loading…" />
         </div>
+        <MoreFilters picked={`${names(OWNER_SPECIALTIES, f.specialties)}. ${names(OWNER_TYPES, f.types)}.${f.customers ? " Includes possible Athelas customers." : ""}`}>
         <Boxes legend="Main specialty" name="sp" options={OWNER_SPECIALTIES} on={f.specialties} />
         <Boxes legend="Type of practice" name="type" options={OWNER_TYPES} on={f.types} />
         <Boxes legend="Athelas" name="customers" options={[{ id: "1", name: "Include possible Athelas customers" }]} on={f.customers ? ["1"] : []} />
-        <SubmitButton label="Show practices" busy="Loading…" />
+        </MoreFilters>
       </Form>
       <div aria-live="polite" className="space-y-3">
         {down ? <Alert>The database is not responding. Please try again in a minute.</Alert>

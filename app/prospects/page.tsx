@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { Alert, count } from "@/components/coding-table";
-import { Boxes } from "@/components/prospects";
+import { Boxes, MoreFilters, names } from "@/components/prospects";
 import { linkButton, Pager } from "@/components/ui/page";
 import { SubmitButton } from "@/components/submit-button";
 import { Input, NativeSelect } from "@/components/ui/input";
@@ -32,15 +32,17 @@ export default async function ProspectsPage({ searchParams }: PageProps<"/prospe
       </div>
       <Form action="/prospects" key={toQuery(f)} className="space-y-4 rounded-lg border bg-card p-4">
         <input type="hidden" name="go" value="1" />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
           <div className="space-y-1.5"><Label htmlFor="state">State</Label><NativeSelect id="state" name="state" defaultValue={f.state}><option value="">All states</option>{STATES.map((s) => <option key={s}>{s}</option>)}</NativeSelect></div>
           <div className="space-y-1.5"><Label htmlFor="city">City</Label><Input id="city" name="city" defaultValue={f.city} maxLength={40} autoComplete="off" /></div>
           <div className="space-y-1.5"><Label htmlFor="period">When</Label><NativeSelect id="period" name="period" defaultValue={f.period}>{PERIODS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</NativeSelect></div>
           <div className="space-y-1.5"><Label htmlFor="size">Size</Label><NativeSelect id="size" name="size" defaultValue={f.size}>{SIZES.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</NativeSelect></div>
+          <SubmitButton label="Show practices" busy="Loading…" />
         </div>
+        <MoreFilters picked={`${names(SPECIALTIES, f.specialties)}. ${names(KINDS, f.kinds)}.`}>
         <Boxes legend="Specialty" name="sp" options={SPECIALTIES} on={f.specialties} />
         <Boxes legend="Type of lead" name="kind" options={KINDS} on={f.kinds} />
-        <SubmitButton label="Show practices" busy="Loading…" />
+        </MoreFilters>
       </Form>
       <div aria-live="polite" className="space-y-3">
         {unknown > 0 && <p className="text-sm">{count(unknown)} more {unknown === 1 ? "lead has" : "leads have"} an unknown size, so {unknown === 1 ? "it isn't" : "they aren't"} in this list. <Link className="underline" prefetch={false} href={`/prospects?${toQuery({ ...f, size: "unknown" })}`}>Show {unknown === 1 ? "it" : "them"}</Link></p>}

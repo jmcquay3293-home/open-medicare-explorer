@@ -7,3 +7,14 @@ export function Boxes({ legend, name, options, on }: { legend: string; name: str
     </fieldset>
   );
 }
+
+/** The checkboxes, folded away behind a line that says what is ticked, so results start on the first screen. */
+export function MoreFilters({ picked, children }: { picked: string; children: React.ReactNode }) {
+  return (
+    <details className="group text-sm"><summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden"><span className="font-medium underline decoration-input underline-offset-4"><span className="group-open:hidden">Change</span><span className="hidden group-open:inline">Hide</span> specialties and types</span> <span className="text-muted-foreground">{picked}</span></summary>
+      <div className="mt-4 space-y-4">{children}</div>
+    </details>
+  );
+}
+export const names = (options: readonly { id: string; name: string }[], on: string[]) =>
+  on.length === 0 ? "None" : on.length === options.length ? "All" : options.filter((o) => on.includes(o.id)).map((o) => o.name).join(", ");

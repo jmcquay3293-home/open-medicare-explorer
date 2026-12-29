@@ -79,7 +79,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
               </Table>
             </section>
           </div>
-          <section className="space-y-3">
+          <section id="list" className="scroll-mt-20 space-y-3">
             <h2 className="text-base font-semibold">{count(total)} {total === 1 ? "registration" : "registrations"} to look at</h2>
             <p className="max-w-3xl text-sm text-muted-foreground">New and expanding are inferred from registry records, and a clinician is matched by phone number or address, so check before you call. <Link className="underline" href="/methodology#dashboard">How it works</Link></p>
             {total === 0 ? <Alert>Nothing matches{f.page > 1 ? " on this page" : ""}. Try a longer period, another state or all disciplines.</Alert> : (
@@ -90,7 +90,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
                 </TableRow></thead>
                 <tbody>{feed.map((r) => <Row key={r.npi} r={r} recent={week !== null && r.happened > week} />)}</tbody>
               </Table>)}
-            <Pager page={f.page} last={last} href={(page) => dashUrl(f, { page })} />
+            <Pager page={f.page} last={last} href={(page) => `${dashUrl(f, { page })}#list`} />
           </section>
           <section className="space-y-2 text-sm">
             <h2 className="text-base font-semibold">Work the full lists</h2>

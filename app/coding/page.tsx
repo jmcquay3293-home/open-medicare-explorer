@@ -26,13 +26,8 @@ export default async function CodingPage({ searchParams }: PageProps<"/coding">)
   const q = one(p.q).slice(0, 100), digits = q.replace(/[\s-]/g, "");
   const search = readCodeSearch(p);
 
-  return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Coding patterns</h1>
-        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">See which codes therapists and outpatient physicians bill to Original Medicare, how a clinician or practice compares with peers, and which practices bill a code most.</p>
-      </div>
-
+  // The form in use comes first, with its results.
+  const compare = (
       <section aria-labelledby="compare" className="space-y-3">
         <h2 id="compare" className="text-base font-semibold">Compare a clinician or practice</h2>
         <Form action="/coding" key={q} className="grid items-end gap-4 rounded-lg border bg-card p-4 sm:grid-cols-[1fr_auto]">
@@ -42,7 +37,8 @@ export default async function CodingPage({ searchParams }: PageProps<"/coding">)
         <p className="text-sm text-muted-foreground">To find a clinician by name, use the <Link href="/providers" className="underline">provider lookup</Link>.</p>
         <div aria-live="polite">{q && <Practices q={q} digits={digits} />}</div>
       </section>
-
+  );
+  const find = (
       <section aria-labelledby="find" className="space-y-3">
         <h2 id="find" className="text-base font-semibold">Find practices by code</h2>
         <Form action="/coding" key={codeSearchUrl(search)} className="space-y-4 rounded-lg border bg-card p-4">
@@ -62,6 +58,15 @@ export default async function CodingPage({ searchParams }: PageProps<"/coding">)
         <p className="text-sm text-muted-foreground">Search by code, or pick a specialty and leave the codes empty to see what it bills most. Medicare has no urgent care specialty, so those clinicians are listed under their own.</p>
         <div aria-live="polite">{!q && <Finder s={search} />}</div>
       </section>
+  );
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight">Coding patterns</h1>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">See which codes therapists and outpatient physicians bill to Original Medicare, how a clinician or practice compares with peers, and which practices bill a code most.</p>
+      </div>
+
+      {q ? <>{compare}{find}</> : <>{find}{compare}</>}
     </div>
   );
 }

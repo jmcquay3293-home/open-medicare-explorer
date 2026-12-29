@@ -40,7 +40,7 @@ export default async function ProviderPage({ params, searchParams }: PageProps<"
         <section aria-labelledby="billing" className="space-y-3">
           <h2 id="billing" className="text-base font-semibold">Original Medicare billing</h2>
           {billing.ok
-            ? <p className="max-w-3xl text-muted-foreground">CMS published no billing for this NPI. Common reasons are that a group billed under its own NPI, every service went to 10 or fewer Medicare patients, or the provider did not bill Original Medicare Part B that year. Hospitals and home health agencies are in other datasets.</p>
+            ? <p className="max-w-3xl text-sm text-muted-foreground">{p?.kind === "organization" && <><Link className="font-medium text-foreground underline" prefetch={false} href={`/coding?q=${npi}`}>See this practice&apos;s clinicians and codes</Link>, where CMS ties clinicians to it. </>}CMS published no billing for this NPI. Common reasons are that a group billed under its own NPI, every service went to 10 or fewer Medicare patients, or the provider did not bill Original Medicare Part B that year. Hospitals and home health agencies are in other datasets.</p>
             : <Alert>Medicare&apos;s billing data is not responding. Please try again in a minute.</Alert>}
         </section>
       )}
