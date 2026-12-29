@@ -185,3 +185,9 @@ ALTER TABLE zip_locality ADD COLUMN IF NOT EXISTS needs_plus4 boolean NOT NULL D
 ALTER TABLE sync_metadata ADD COLUMN IF NOT EXISTS loader_rev integer NOT NULL DEFAULT 1;
 ALTER TABLE practice ADD COLUMN IF NOT EXISTS city text NOT NULL DEFAULT '';
 ALTER TABLE practice_clinician ADD COLUMN IF NOT EXISTS basis smallint NOT NULL DEFAULT 2024;
+-- The size of the owner behind a prospect, across every linked registration.
+ALTER TABLE prospect_org ADD COLUMN IF NOT EXISTS owner_clinicians integer NOT NULL DEFAULT 0;
+ALTER TABLE prospect_org ADD COLUMN IF NOT EXISTS owner_sites integer NOT NULL DEFAULT 0;
+ALTER TABLE prospect_org ADD COLUMN IF NOT EXISTS medicare integer;                      -- null: not in our Medicare data
+ALTER TABLE prospect_org ADD COLUMN IF NOT EXISTS possible integer NOT NULL DEFAULT 0;   -- weak matches, not counted
+ALTER TABLE prospect_org ADD COLUMN IF NOT EXISTS size integer;                          -- null: unknown

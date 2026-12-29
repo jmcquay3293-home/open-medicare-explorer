@@ -91,7 +91,10 @@ export default async function Methodology() {
           <li><strong>Likely paperwork.</strong> An earlier registration matches at the same street address. That usually means a new tax ID, a sale or a second billing entity.</li>
           <li><strong>Larger organization.</strong> Ten or more linked registrations, or a name like a hospital, health system or public agency.</li>
           <li><strong>Officials.</strong> A match on an official needs the same phone number, or the same name, state and specialty. Two people can still share a name.</li>
-          <li><strong>Clinicians at this address.</strong> People of the same specialty whose own registration lists that street address, ignoring the suite. In a medical building, some belong to other practices. “Hide likely solo practices” keeps practices with two or more, plus every likely expansion, because that owner already runs another practice.</li>
+          <li><strong>Owner size.</strong> The larger of two counts, across every registration with the same legal name in the state, the same phone number, or the same official and official&apos;s phone. A match on an official&apos;s name alone is shown as possible and not counted.</li>
+          <li><strong>Address count.</strong> Clinicians of the same specialty whose own registration lists one of the owner&apos;s street addresses, ignoring the suite. In a medical building, some belong to other practices.</li>
+          <li><strong>Medicare count.</strong> Therapists, audiologists and dietitians that CMS&apos;s 2024 to 2026 records tie to the owner&apos;s practices. Some have since left, and some also work elsewhere.</li>
+          <li><strong>Unknown size.</strong> Nobody is on file yet, or there is one person and a possible second practice. Unknown is never treated as solo.</li>
           <li><strong>Limits.</strong> Registration can come months before opening or long after. The registry does not say how big a practice is, whether it is open, or what software it uses.</li>
         </ul>
       </section>

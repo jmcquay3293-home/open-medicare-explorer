@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHAIN, classify, nameKey } from "../lib/prospects/classify";
+import { CHAIN, classify, linker, nameKey, sizeOwner } from "../lib/prospects/classify";
 import { coveredTo, findFiles } from "../lib/prospects/files";
 import { csvCell, readFilters, toQuery } from "../lib/prospects/filters";
 import { placeKey, placeReader, registryReader, type Org } from "../lib/prospects/registry";
@@ -54,6 +54,38 @@ describe("lead types", () => {
     const chain = Array.from({ length: CHAIN + 1 }, (_, i) => org(String(i + 1), i ? "2015-01-01" : "2025-06-01", { phone: "5855550199" }));
     expect(judge(...chain)).toEqual({ 1: "larger" });
     expect(judge(org("1", "2025-06-01", { name: "Mercy Hospital Rehab" }))).toEqual({ 1: "larger" });
+  });
+});
+
+describe("owner size", () => {
+  const size = (all: Org[], at: Record<string, number>, extra: Record<string, string[]> = {}, medicare: Record<string, number> = {}) =>
+    sizeOwner(all[0], linker(all)(all[0]), (n) => extra[n] ?? [], (place, sp) => at[`${place}|${sp}`] ?? 0,
+      (npis) => { const m = npis.filter((n) => n in medicare); return m.length ? m.reduce((s, n) => s + medicare[n], 0) : null; });
+  const office = (npi: string, street: string, x: Partial<Org> = {}) => org(npi, "2026-11-13", { name: "East OT PLLC", street, ...x });
+  it("adds up small offices that share an owner", () => {
+    expect(size([office("1", "1 A St"), office("2", "2 B St"), office("3", "3 C St")], { "1 A ST|14609|PT": 3, "2 B ST|14609|PT": 1, "3 C ST|14609|PT": 1 }))
+      .toEqual({ clinicians: 5, sites: 3, medicare: null, possible: 0, size: 5 });
+  });
+  it("keeps a new office visible through the owner's other practice", () => {
+    expect(size([office("1", "1 A St"), office("2", "2 B St")], { "2 B ST|14609|PT": 6 }).size).toBe(6);
+    expect(size([office("1", "1 A St")], { "9 Z ST|14609|PT": 7 }, { 1: ["9 Z ST|14609"] }).size).toBe(7); // an extra location
+  });
+  it("counts one address once, however many registrations share it", () => {
+    expect(size([office("1", "1 A St"), office("2", "1 A Street Suite 4")], { "1 A ST|14609|PT": 4 })).toMatchObject({ clinicians: 4, sites: 1 });
+  });
+  it("uses the Medicare count when it is larger", () => {
+    expect(size([office("1", "1 A St"), office("2", "2 B St")], { "2 B ST|14609|PT": 2 }, {}, { 2: 12 })).toMatchObject({ clinicians: 2, medicare: 12, size: 12 });
+  });
+  it("does not count possible matches, and says unknown instead of solo", () => {
+    const mine = org("1", "2026-01-01", { official: "JO LEE" }), other = org("2", "2015-01-01", { official: "JO LEE" });
+    expect(size([mine, other], { "1 MAIN ST|14609|PT": 1, "2 MAIN ST|14609|PT": 8 })).toEqual({ clinicians: 1, sites: 1, medicare: null, possible: 1, size: null });
+    expect(size([mine], { "1 MAIN ST|14609|PT": 1 }).size).toBe(1);
+    expect(size([mine], {}).size).toBeNull();
+    expect(classify([mine, other], "2025-01-01").get("1")).toMatchObject({ kind: "expanding", reason: expect.stringContaining("possible match") });
+  });
+  it("prefers the stronger link when two apply", () => {
+    const a = org("1", "2026-01-01", { official: "JO LEE", phone: "5855550100" }), b = org("2", "2015-01-01", { official: "JO LEE", phone: "5855550100" });
+    expect(linker([a, b])(a)).toMatchObject([{ sure: true, how: "the same phone number" }]);
   });
 });
 

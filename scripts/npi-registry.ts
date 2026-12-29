@@ -15,14 +15,14 @@ import { pathToFileURL } from "node:url";
 import { Client } from "pg";
 import yauzl from "yauzl";
 import { secureUrl } from "../lib/connection";
-import { classify } from "../lib/prospects/classify";
+import { classify, linker, sizeOwner, type OwnerSize } from "../lib/prospects/classify";
 import { coveredTo, findFiles, NPPES_PAGE } from "../lib/prospects/files";
 import { placeKey, placeReader, registryReader, type Org, type Person, type Place } from "../lib/prospects/registry";
 import { ANY_SPECIALTY } from "../lib/prospects/specialties";
 
 export const REGISTRY_DATASET = "New and growing practices (NPI registry)";
 /** Raise this when the matching rules change, so the next build works them out again. */
-export const REGISTRY_REV = 1;
+export const REGISTRY_REV = 2;
 export const SINCE = "2025-01-01";
 const log = (m: string) => console.log(`[npi] ${m}`);
 
@@ -126,19 +126,19 @@ export async function syncRegistry(databaseUrl: string): Promise<number> {
     const orgs = new Map(batches.flatMap((b) => [...b.orgs])), places = new Map(batches.flatMap((b) => [...b.places]));
     const nearby = new Map<string, number>();
     for (const b of batches) for (const p of b.people.values()) { const k = `${p.place}|${p.specialty}`; nearby.set(k, (nearby.get(k) ?? 0) + 1); }
-    const verdicts = classify([...orgs.values()], SINCE);
+    const links = linker([...orgs.values()]), verdicts = classify([...orgs.values()], SINCE, links);
     const asOf = batches.map((b) => b.to).sort().at(-1)!;
     const db = new Client({ connectionString: secureUrl(databaseUrl) });
     await db.connect();
     try {
       await db.query("SELECT pg_advisory_lock(726354)"); // shared with db-setup.ts
-      await store(db, orgs, places, nearby, verdicts, asOf, files.monthly);
+      await store(db, orgs, places, nearby, verdicts, links, asOf, files.monthly);
     } finally { await db.end(); }
     return verdicts.size;
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
-async function store(db: Client, orgs: Map<string, Org>, places: Map<string, Place[]>, nearby: Map<string, number>, verdicts: ReturnType<typeof classify>, asOf: string, url: string) {
+async function store(db: Client, orgs: Map<string, Org>, places: Map<string, Place[]>, nearby: Map<string, number>, verdicts: ReturnType<typeof classify>, links: ReturnType<typeof linker>, asOf: string, url: string) {
   const tally: Record<string, number> = {};
   for (const v of verdicts.values()) tally[v.kind] = (tally[v.kind] ?? 0) + 1;
   await db.query("BEGIN");
@@ -146,14 +146,14 @@ async function store(db: Client, orgs: Map<string, Org>, places: Map<string, Pla
     // Compare extra locations with the last run. The first run only takes note of them.
     const { rows: old } = await db.query<{ npi: string; keys: string[] }>("SELECT npi::text, keys FROM org_location");
     const { rows: [last] } = await db.query<{ v: string | null }>("SELECT source_version AS v FROM sync_metadata WHERE dataset_name = $1", [REGISTRY_DATASET]);
-    const known = new Map(old.map((r) => [r.npi, new Set(r.keys)])), added: Place[] = [], snap: { npi: string; keys: string[] }[] = [];
+    const before = new Map(old.map((r) => [r.npi, new Set(r.keys)])), added: Place[] = [], snap: { npi: string; keys: string[] }[] = [];
     for (const [npi, list] of places) {
       const org = orgs.get(npi);
       if (!org) continue;
       const own = placeKey(org.street, org.zip), fresh = new Map(list.map((p) => [placeKey(p.street, p.zip), p]));
       fresh.delete(""); fresh.delete(own);
       if (fresh.size) snap.push({ npi, keys: [...fresh.keys()] });
-      if (old.length && last?.v && org.enumerated < last.v) for (const [k, p] of fresh) if (!known.get(npi)?.has(k)) added.push(p);
+      if (old.length && last?.v && org.enumerated < last.v) for (const [k, p] of fresh) if (!before.get(npi)?.has(k)) added.push(p);
     }
     await db.query("TRUNCATE org_location");
     for (let i = 0; i < snap.length; i += 5000) {
@@ -165,6 +165,21 @@ async function store(db: Client, orgs: Map<string, Org>, places: Map<string, Pla
 
     const { rows: events } = await db.query<{ npi: string }>("SELECT DISTINCT npi::text FROM prospect_location");
     const rows = [...new Set([...verdicts.keys(), ...events.map((e) => e.npi)])].flatMap((n) => { const o = orgs.get(n); return o ? [o] : []; });
+
+    // Which therapists CMS ties to each group NPI.
+    const { rows: groups } = await db.query<{ npi: string; pac: string }>("SELECT unnest(npis) AS npi, pac_id::text AS pac FROM practice");
+    const { rows: ties } = await db.query<{ pac: string; npis: string[] }>("SELECT pac_id::text AS pac, array_agg(npi::text) AS npis FROM practice_clinician GROUP BY pac_id");
+    const pacsOf = new Map<string, string[]>(), therapistsOf = new Map(ties.map((t) => [t.pac, t.npis]));
+    for (const g of groups) pacsOf.set(g.npi, [...(pacsOf.get(g.npi) ?? []), g.pac]);
+    const medicareOf = (npis: string[]) => {
+      const pacs = new Set(npis.flatMap((n) => pacsOf.get(n) ?? []));
+      return pacs.size === 0 ? null : new Set([...pacs].flatMap((p) => therapistsOf.get(p) ?? [])).size;
+    };
+    const extra = (npi: string) => (places.get(npi) ?? []).map((p) => placeKey(p.street, p.zip));
+    const sizes = new Map<string, OwnerSize>(rows.map((o) => [o.npi, sizeOwner(o, links(o), extra, (place, sp) => nearby.get(`${place}|${sp}`) ?? 0, medicareOf)]));
+    const known = [...sizes.values()].filter((x) => x.size !== null).length;
+    log(`owner size known for ${known} of ${rows.length}, ${[...sizes.values()].filter((x) => x.medicare !== null).length} with Medicare data`);
+
     await db.query("TRUNCATE prospect_org");
     const cols: [string, string, (o: Org) => string | number | null][] = [
       ["npi", "bigint", (o) => o.npi], ["name", "text", (o) => o.name], ["dba", "text", (o) => o.dba], ["specialty", "text", (o) => o.specialty],
@@ -173,6 +188,8 @@ async function store(db: Client, orgs: Map<string, Org>, places: Map<string, Pla
       ["enumerated", "date", (o) => o.enumerated || null],
       ["kind", "text", (o) => verdicts.get(o.npi)?.kind ?? "expanding"], ["reason", "text", (o) => verdicts.get(o.npi)?.reason ?? "Added a practice location"],
       ["nearby", "integer", (o) => nearby.get(`${placeKey(o.street, o.zip)}|${o.specialty}`) ?? 0],
+      ["owner_clinicians", "integer", (o) => sizes.get(o.npi)!.clinicians], ["owner_sites", "integer", (o) => sizes.get(o.npi)!.sites],
+      ["medicare", "integer", (o) => sizes.get(o.npi)!.medicare], ["possible", "integer", (o) => sizes.get(o.npi)!.possible], ["size", "integer", (o) => sizes.get(o.npi)!.size],
     ];
     for (let i = 0; i < rows.length; i += 5000) {
       const b = rows.slice(i, i + 5000);

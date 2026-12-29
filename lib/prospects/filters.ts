@@ -8,7 +8,8 @@ export const KINDS = [
 export const PERIODS = [{ id: "30", name: "Last 30 days" }, { id: "90", name: "Last 90 days" }, { id: "365", name: "Last 12 months" }, { id: "all", name: "Since January 2025" }] as const;
 
 export const SIZES = [
-  { id: "nosolo", name: "Hide likely solo practices" }, { id: "5", name: "5 or more clinicians at address" }, { id: "any", name: "All sizes" },
+  { id: "nosolo", name: "Hide likely solo owners" }, { id: "2", name: "2 or more clinicians" }, { id: "5", name: "5 or more clinicians" },
+  { id: "unknown", name: "Size unknown" }, { id: "any", name: "All sizes" },
 ] as const;
 
 export interface Filters { state: string; specialties: string[]; kinds: string[]; period: string; size: string; city: string; page: number }

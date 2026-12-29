@@ -7,7 +7,7 @@ import { Input, NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { KINDS, PERIODS, phone, readFilters, SIZES, toQuery } from "@/lib/prospects/filters";
-import { EXPORT_MAX, getProspects, getRegistryDate, PAGE_SIZE, type Prospect } from "@/lib/prospects/queries";
+import { countUnknown, EXPORT_MAX, getProspects, getRegistryDate, PAGE_SIZE, type Prospect } from "@/lib/prospects/queries";
 import { SPECIALTIES, specialtyName } from "@/lib/prospects/specialties";
 import { STATES } from "@/lib/states";
 
@@ -25,8 +25,8 @@ function Boxes({ legend, name, options, on }: { legend: string; name: string; op
 
 export default async function ProspectsPage({ searchParams }: PageProps<"/prospects">) {
   const f = readFilters(await searchParams);
-  let rows: Prospect[] = [], through: string | null = null, down = false;
-  try { [rows, through] = await Promise.all([getProspects(f, PAGE_SIZE, (f.page - 1) * PAGE_SIZE), getRegistryDate()]); } catch (e) {
+  let rows: Prospect[] = [], through: string | null = null, unknown = 0, down = false;
+  try { [rows, through, unknown] = await Promise.all([getProspects(f, PAGE_SIZE, (f.page - 1) * PAGE_SIZE), getRegistryDate(), countUnknown(f)]); } catch (e) {
     console.error("prospects failed", e);
     down = true;
   }
@@ -50,6 +50,7 @@ export default async function ProspectsPage({ searchParams }: PageProps<"/prospe
         <SubmitButton label="Show practices" busy="Loading…" />
       </Form>
       <div aria-live="polite" className="space-y-3">
+        {unknown > 0 && <p className="text-sm">{count(unknown)} more {unknown === 1 ? "lead has" : "leads have"} an unknown size, so {unknown === 1 ? "it isn't" : "they aren't"} in this list. <Link className="underline" prefetch={false} href={`/prospects?${toQuery({ ...f, size: "unknown" })}`}>Show {unknown === 1 ? "it" : "them"}</Link></p>}
         {down ? <Alert>The database is not responding. Please try again in a minute.</Alert>
           : !through ? <Alert>The registry has not been loaded yet.</Alert>
           : f.specialties.length === 0 || f.kinds.length === 0 ? <Alert>Pick at least one specialty and one type of lead.</Alert>
@@ -61,7 +62,7 @@ export default async function ProspectsPage({ searchParams }: PageProps<"/prospe
             </div>
             <p className="max-w-3xl text-sm text-muted-foreground">These labels are inferred from registry records, so check a practice before you call. <Link className="underline" href="/methodology">How they are decided</Link></p>
             <Table className="min-w-[60rem]">
-              <thead><TableRow><TableHead>Practice</TableHead><TableHead>Why it is here</TableHead><TableHead>Location</TableHead><TableHead>Official</TableHead><TableHead>Registered</TableHead><TableHead className="pr-0 text-right">Clinicians at address</TableHead></TableRow></thead>
+              <thead><TableRow><TableHead>Practice</TableHead><TableHead>Why it is here</TableHead><TableHead>Location</TableHead><TableHead>Official</TableHead><TableHead>Registered</TableHead><TableHead className="pr-0 text-right">Owner size</TableHead></TableRow></thead>
               <tbody>{rows.map((r) => <Row key={r.npi} r={r} />)}</tbody>
             </Table>
             {last > 1 && <nav aria-label="Pages" className="flex items-center gap-4 text-sm">
@@ -84,7 +85,13 @@ function Row({ r }: { r: Prospect }) {
       <TableCell className="max-w-56">{r.street}<span className="block">{r.city}, {r.state} {r.zip}</span>{r.phone && <a className="num underline" href={`tel:${r.phone}`}>{phone(r.phone)}</a>}</TableCell>
       <TableCell className="max-w-48">{r.official}{r.title && <span className="block text-muted-foreground">{r.title}</span>}{r.official_phone && r.official_phone !== r.phone && <a className="num underline" href={`tel:${r.official_phone}`}>{phone(r.official_phone)}</a>}</TableCell>
       <TableCell className="num whitespace-nowrap">{r.enumerated && day(r.enumerated)}</TableCell>
-      <TableCell className="num pr-0 text-right">{count(r.nearby)}</TableCell>
+      <TableCell className="num max-w-44 pr-0 text-right">
+        <span className="font-medium">{r.size === null ? "Unknown" : count(r.size)}</span>
+        <span className="block text-muted-foreground">{count(r.nearby)} at this address</span>
+        {r.owner_sites > 1 && <span className="block text-muted-foreground">{count(r.owner_clinicians)} across {count(r.owner_sites)} addresses</span>}
+        {r.medicare !== null && <span className="block text-muted-foreground">Medicare: {count(r.medicare)} {r.medicare === 1 ? "therapist" : "therapists"}</span>}
+        {r.possible > 0 && <span className="block text-muted-foreground">{count(r.possible)} possible {r.possible === 1 ? "match" : "matches"} not counted</span>}
+      </TableCell>
     </TableRow>
   );
 }
