@@ -16,7 +16,9 @@ export const OWNER_SIZES = [
 export const OWNER_PLACES = [
   { id: "2", name: "2 or more", sure: 2, any: 2 }, { id: "2?", name: "2 or more, or possibly", sure: 0, any: 2 }, { id: "4", name: "4 or more", sure: 4, any: 4 }, { id: "any", name: "Any number", sure: 0, any: 0 },
 ] as const;
-export const OWNER_SORTS = [{ id: "best", name: "Best match" }, { id: "offices", name: "Most locations" }, { id: "size", name: "Most clinicians" }, { id: "volume", name: "Most Medicare services" }] as const;
+export const OWNER_SORTS = [{ id: "best", name: "Best match" }, { id: "offices", name: "Most locations" }, { id: "size", name: "Most clinicians" }, { id: "volume", name: "Medicare volume, total" }, { id: "busy", name: "Medicare volume, per clinician" }] as const;
+/** Fewer than this and one person's year would stand for the whole practice. */
+export const MIN_BUSY = 2;
 export const specialtyLabel = (id: string) => OWNER_SPECIALTIES.find((s) => s.id === id)?.name ?? id;
 
 export interface OwnerFilters { q: string; state: string; city: string; size: string; places: string; sort: string; specialties: string[]; types: string[]; customers: boolean; page: number }

@@ -1,6 +1,6 @@
 import "server-only";
 import { query } from "../db";
-import { OWNER_PLACES, OWNER_SIZES, type OwnerFilters } from "./established-filters";
+import { MIN_BUSY, OWNER_PLACES, OWNER_SIZES, type OwnerFilters } from "./established-filters";
 
 export interface OwnerRow {
   id: string; name: string; dba: string; type: string; specialty: string; specialties: string[]; mix: Record<string, number>; clinicians: number; placed: number; services: number;
@@ -10,7 +10,9 @@ export interface OwnerRow {
 const like = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
 const ORDER: Record<string, string> = {
-  best: "cardinality(fit) DESC, CASE WHEN type = 'therapy' THEN offices ELSE 0 END DESC, services DESC", offices: "offices DESC, clinicians DESC", size: "clinicians DESC, offices DESC", volume: "services DESC, clinicians DESC",
+  // Volume has its own rankings, so it does not steer the match for therapy. For physicians it is the best sign there is.
+  best: "cardinality(CASE WHEN type = 'therapy' THEN array_remove(fit, 'High Medicare volume') ELSE fit END) DESC, CASE WHEN type = 'therapy' THEN offices ELSE 0 END DESC, services DESC", offices: "offices DESC, clinicians DESC", size: "clinicians DESC, offices DESC", volume: "services DESC, clinicians DESC",
+  busy: `CASE WHEN placed >= ${MIN_BUSY} THEN services::float8 / placed END DESC NULLS LAST, services DESC`,
 };
 /** The minimums for locations and therapists apply to therapy practices only. */
 export function getOwners(f: OwnerFilters, limit: number, offset: number) {
