@@ -3,6 +3,7 @@ import Form from "next/form";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Alert, count, pct } from "@/components/coding-table";
+import { Pager } from "@/components/ui/page";
 import { SubmitButton } from "@/components/submit-button";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,15 +26,15 @@ export default async function CodingPage({ searchParams }: PageProps<"/coding">)
   const search = readCodeSearch(p);
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Coding patterns</h1>
-        <p className="mt-1 max-w-2xl text-muted-foreground">See which codes therapists and outpatient physicians bill to Original Medicare, how a clinician or practice compares with peers, and which practices bill a code most.</p>
+        <h1 className="text-xl font-semibold tracking-tight">Coding patterns</h1>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">See which codes therapists and outpatient physicians bill to Original Medicare, how a clinician or practice compares with peers, and which practices bill a code most.</p>
       </div>
 
       <section aria-labelledby="compare" className="space-y-3">
-        <h2 id="compare" className="text-lg font-semibold">Compare a clinician or practice</h2>
-        <Form action="/coding" key={q} className="grid items-end gap-4 rounded-md border bg-card p-4 sm:grid-cols-[1fr_auto] sm:p-6">
+        <h2 id="compare" className="text-base font-semibold">Compare a clinician or practice</h2>
+        <Form action="/coding" key={q} className="grid items-end gap-4 rounded-lg border bg-card p-4 sm:grid-cols-[1fr_auto]">
           <div className="space-y-1.5"><Label htmlFor="q">NPI of a clinician or practice, or the name of a practice</Label><Input id="q" name="q" defaultValue={q} required minLength={3} maxLength={100} autoComplete="off" /></div>
           <SubmitButton label="Compare" busy="Searching…" />
         </Form>
@@ -42,16 +43,16 @@ export default async function CodingPage({ searchParams }: PageProps<"/coding">)
       </section>
 
       <section aria-labelledby="find" className="space-y-3">
-        <h2 id="find" className="text-lg font-semibold">Find practices by code</h2>
-        <Form action="/coding" key={codeSearchUrl(search)} className="space-y-4 rounded-md border bg-card p-4 sm:p-6">
+        <h2 id="find" className="text-base font-semibold">Find practices by code</h2>
+        <Form action="/coding" key={codeSearchUrl(search)} className="space-y-4 rounded-lg border bg-card p-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_12rem_1fr]">
             <div className="space-y-1.5"><Label htmlFor="code">CPT or HCPCS codes, up to {MAX_CODES}</Label><Input id="code" name="code" defaultValue={[...search.codes, ...search.bad].join(" ")} placeholder="97110 97140" maxLength={60} autoComplete="off" /></div>
             <Pick id="state" label="State" value={search.state} options={[{ id: "", name: "Whole country" }, ...STATES.map((x) => ({ id: x, name: x }))]} />
             <div className="space-y-1.5"><Label htmlFor="prof">Specialty</Label><NativeSelect id="prof" name="prof" defaultValue={search.profession?.id ?? "ANY"}><option value="ANY">All specialties here</option>{KINDS.map((k) => <optgroup key={k.id} label={k.name}>{PROFESSIONS.filter((x) => x.kind === k.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>)}</NativeSelect></div>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Pick id="match" label="With several codes" value={search.match} options={MATCHES} />
-            <Pick id="share" label="Codes' share of all services" value={search.share} options={SHARES} />
+            <Pick id="share" label="Share of services" value={search.share} options={SHARES} />
             <Pick id="team" label="Size" value={search.team} options={TEAMS} />
             <Pick id="sort" label="Order by" value={search.sort} options={SORTS} />
           </div>
@@ -82,8 +83,8 @@ async function Practices({ q, digits }: { q: string; digits: string }) {
   return (
     <>
       <p className="text-sm text-muted-foreground">{found.more ? `First ${found.hits.length} matches. Type more of the name to narrow the list.` : `${found.hits.length} ${found.hits.length === 1 ? "match" : "matches"}.`}</p>
-      <ul className="mt-2 divide-y border-y">{found.hits.map((h) => (
-        <li key={h.pac_id}><Link href={`/coding/practice/${h.pac_id}`} prefetch={false} className="grid gap-x-6 gap-y-0.5 py-3 hover:bg-accent sm:grid-cols-[1fr_1fr_auto] sm:px-2">
+      <ul className="mt-2 divide-y overflow-hidden rounded-lg border bg-card">{found.hits.map((h) => (
+        <li key={h.pac_id}><Link href={`/coding/practice/${h.pac_id}`} prefetch={false} className="grid gap-x-6 gap-y-0.5 px-4 py-2.5 text-sm hover:bg-accent sm:grid-cols-[1fr_1fr_auto]">
           <span className="font-medium">{h.name}</span>
           <span className="text-sm text-muted-foreground">{h.states.slice(0, 6).join(", ")}{h.states.length > 6 && ` and ${h.states.length - 6} more`} · {h.clinicians} {h.clinicians === 1 ? "clinician" : "clinicians"}</span>
           <span className="num text-sm text-muted-foreground">{h.npis[0] ?? "NPI not listed"}</span>
@@ -117,7 +118,7 @@ async function Finder({ s }: { s: CodeSearch }) {
       {found === 0 ? <Alert>{s.page > 1 ? "There is nothing on this page." : "No practice fits. Try a lower share, any size, or fewer codes."}</Alert> : <>
         <p className="font-medium">{count(found)} {found === 1 ? "result" : "results"}</p>
         <Table className="num min-w-[60rem]">
-          <thead><TableRow><TableHead>Name</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Share of mix</TableHead><TableHead>Location</TableHead><TableHead className="text-right">Clinicians counted</TableHead><TableHead className="text-right">Bill {single ? "this code" : "these codes"}</TableHead><TableHead className="text-right">Unclear clinicians</TableHead><TableHead className="text-right">High end</TableHead>{single && <TableHead className="text-right">Per patient day</TableHead>}<TableHead className="pr-0">NPI</TableHead></TableRow></thead>
+          <thead><TableRow><TableHead>Name</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Share of mix</TableHead><TableHead>Location</TableHead><TableHead className="text-right">Clinicians counted</TableHead><TableHead className="text-right">Bill {single ? "this code" : "these codes"}</TableHead><TableHead className="text-right">Unclear clinicians</TableHead><TableHead className="text-right">High end</TableHead>{single && <TableHead className="text-right">Per patient day</TableHead>}<TableHead >NPI</TableHead></TableRow></thead>
           <tbody>{rows.map((r, i) => (
             <TableRow key={r.kind + r.id}>
               <TableCell className="max-w-72">{(s.page - 1) * BILLER_PAGE + i + 1}. <Link className="font-medium underline" prefetch={false} href={r.kind === "practice" ? `/coding/practice/${r.id}${s.profession ? `?prof=${s.profession.id}` : ""}` : `/coding/${r.id}`}>{r.name}</Link>{r.kind === "individual" && <span className="block text-muted-foreground">Individual, no group on file</span>}</TableCell>
@@ -129,14 +130,10 @@ async function Finder({ s }: { s: CodeSearch }) {
               <TableCell className="text-right">{r.unclear > 0 ? count(r.unclear) : ""}</TableCell>
               <TableCell className="text-right">{r.most > r.services ? count(r.most) : ""}</TableCell>
               {single && <TableCell className="text-right">{r.days > 0 && (r.services / r.days).toFixed(2)}</TableCell>}
-              <TableCell className="pr-0">{r.npis[0] ?? "Not listed"}{r.npis.length > 1 && ` and ${r.npis.length - 1} more`}</TableCell>
+              <TableCell >{r.npis[0] ?? "Not listed"}{r.npis.length > 1 && ` and ${r.npis.length - 1} more`}</TableCell>
             </TableRow>))}</tbody>
         </Table>
-        {last > 1 && <nav aria-label="Pages" className="flex items-center gap-4 text-sm">
-          {s.page > 1 && <Link className="underline" prefetch={false} href={codeSearchUrl(s, { page: s.page - 1 })}>Previous</Link>}
-          <span className="num text-muted-foreground">Page {count(s.page)} of {count(last)}</span>
-          {s.page < last && <Link className="underline" prefetch={false} href={codeSearchUrl(s, { page: s.page + 1 })}>Next</Link>}
-        </nav>}
+        <Pager page={s.page} last={last} href={(page) => codeSearchUrl(s, { page })} />
       </>}
     </div>
   );
@@ -151,7 +148,7 @@ async function Overview({ s, profession, peers }: { s: CodeSearch; profession: P
       <h3 className="font-semibold">Most billed codes: {inText(profession)}, {state || "nationwide"}, 2024</h3>
       <p className="max-w-3xl text-sm text-muted-foreground">From {count(peers[0].peers)} {profession.kind === "facility" ? "centers" : "clinicians"} with billing on file. The usual ranges run from the 10th to the 90th percentile of those who have the code on file.</p>
       <Table className="num min-w-[48rem]">
-        <thead><TableRow><TableHead>Code</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Share of all services</TableHead><TableHead className="text-right">{profession.kind === "facility" ? "Centers" : "Clinicians"} with this code</TableHead><TableHead className="text-right">Usual share for one</TableHead><TableHead className="pr-0 text-right">Usual count per patient day</TableHead></TableRow></thead>
+        <thead><TableRow><TableHead>Code</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Share of all services</TableHead><TableHead className="text-right">{profession.kind === "facility" ? "Centers" : "Clinicians"} with this code</TableHead><TableHead className="text-right">Usual share for one</TableHead><TableHead className="text-right">Usual count per patient day</TableHead></TableRow></thead>
         <tbody>{top.map((r) => (
           <TableRow key={r.code}>
             <TableCell className="max-w-64"><Link className="font-medium underline" prefetch={false} href={codeSearchUrl(s, { codes: [r.code] })}>{r.code}</Link> <span className="text-muted-foreground">{names.get(r.code)}</span></TableCell>
@@ -159,7 +156,7 @@ async function Overview({ s, profession, peers }: { s: CodeSearch; profession: P
             <TableCell className="text-right">{pct(r.services / r.totalServices)}</TableCell>
             <TableCell className="text-right">{pct(r.billers / r.peers)}</TableCell>
             <TableCell className="text-right">{pct(r.share[0])} to {pct(r.share[2])}</TableCell>
-            <TableCell className="pr-0 text-right">{r.perDay[0].toFixed(2)} to {r.perDay[2].toFixed(2)}</TableCell>
+            <TableCell className="text-right">{r.perDay[0].toFixed(2)} to {r.perDay[2].toFixed(2)}</TableCell>
           </TableRow>))}</tbody>
       </Table>
     </div>

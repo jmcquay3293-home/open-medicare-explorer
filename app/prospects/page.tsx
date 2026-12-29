@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { Alert, count } from "@/components/coding-table";
-import { Boxes, ProspectTabs } from "@/components/prospects";
+import { Boxes } from "@/components/prospects";
+import { linkButton, Pager } from "@/components/ui/page";
 import { SubmitButton } from "@/components/submit-button";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,15 +25,14 @@ export default async function ProspectsPage({ searchParams }: PageProps<"/prospe
   }
   const total = rows[0]?.total ?? 0, last = Math.ceil(total / PAGE_SIZE);
   return (
-    <div className="space-y-8">
-      <ProspectTabs on="new" />
+    <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">New and growing practices</h1>
-        <p className="mt-1 max-w-2xl text-muted-foreground">Outpatient practices that recently registered for an NPI or added a location.{through && ` Registry data through ${day(through)}.`}</p>
+        <h1 className="text-xl font-semibold tracking-tight">New and growing practices</h1>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Outpatient practices that recently registered for an NPI or added a location.{through && ` Registry data through ${day(through)}.`}</p>
       </div>
-      <Form action="/prospects" key={toQuery(f)} className="space-y-5 rounded-md border bg-card p-4 sm:p-6">
+      <Form action="/prospects" key={toQuery(f)} className="space-y-4 rounded-lg border bg-card p-4">
         <input type="hidden" name="go" value="1" />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="space-y-1.5"><Label htmlFor="state">State</Label><NativeSelect id="state" name="state" defaultValue={f.state}><option value="">All states</option>{STATES.map((s) => <option key={s}>{s}</option>)}</NativeSelect></div>
           <div className="space-y-1.5"><Label htmlFor="city">City</Label><Input id="city" name="city" defaultValue={f.city} maxLength={40} autoComplete="off" /></div>
           <div className="space-y-1.5"><Label htmlFor="period">When</Label><NativeSelect id="period" name="period" defaultValue={f.period}>{PERIODS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</NativeSelect></div>
@@ -49,20 +49,16 @@ export default async function ProspectsPage({ searchParams }: PageProps<"/prospe
           : f.specialties.length === 0 || f.kinds.length === 0 ? <Alert>Pick at least one specialty and one type of lead.</Alert>
           : total === 0 ? <Alert>No practices match{f.page > 1 ? " on this page" : ""}. Try a longer period, all sizes, another city or more specialties.</Alert> : (
           <>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-              <h2 className="text-lg font-semibold">{count(total)} {total === 1 ? "practice" : "practices"}</h2>
-              <a className="text-sm underline" href={`/prospects/export?${toQuery(f)}`}>Download CSV{total > EXPORT_MAX && ` (first ${count(EXPORT_MAX)})`}</a>
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+              <h2 className="text-base font-semibold">{count(total)} {total === 1 ? "practice" : "practices"}</h2>
+              <a className={linkButton} href={`/prospects/export?${toQuery(f)}`}>Download CSV{total > EXPORT_MAX && ` (first ${count(EXPORT_MAX)})`}</a>
             </div>
             <p className="max-w-3xl text-sm text-muted-foreground">These labels are inferred from registry records, so check a practice before you call. <Link className="underline" href="/methodology">How they are decided</Link></p>
             <Table className="min-w-[60rem]">
-              <thead><TableRow><TableHead>Practice</TableHead><TableHead>Why it is here</TableHead><TableHead>Location</TableHead><TableHead>Official</TableHead><TableHead>Registered</TableHead><TableHead className="pr-0 text-right">Owner size</TableHead></TableRow></thead>
+              <thead><TableRow><TableHead>Practice</TableHead><TableHead>Why it is here</TableHead><TableHead>Location</TableHead><TableHead>Official</TableHead><TableHead>Registered</TableHead><TableHead className="text-right">Owner size</TableHead></TableRow></thead>
               <tbody>{rows.map((r) => <Row key={r.npi} r={r} />)}</tbody>
             </Table>
-            {last > 1 && <nav aria-label="Pages" className="flex items-center gap-4 text-sm">
-              {f.page > 1 && <Link className="underline" prefetch={false} href={`/prospects?${toQuery(f, f.page - 1)}`}>Previous</Link>}
-              <span className="num text-muted-foreground">Page {f.page} of {count(last)}</span>
-              {f.page < last && <Link className="underline" prefetch={false} href={`/prospects?${toQuery(f, f.page + 1)}`}>Next</Link>}
-            </nav>}
+            <Pager page={f.page} last={last} href={(page) => `/prospects?${toQuery(f, page)}`} />
           </>
         )}
       </div>
@@ -78,7 +74,7 @@ function Row({ r }: { r: Prospect }) {
       <TableCell className="max-w-56">{r.street}<span className="block">{r.city}, {r.state} {r.zip}</span>{r.phone && <a className="num underline" href={`tel:${r.phone}`}>{phone(r.phone)}</a>}</TableCell>
       <TableCell className="max-w-48">{r.official}{r.title && <span className="block text-muted-foreground">{r.title}</span>}{r.official_phone && r.official_phone !== r.phone && <a className="num underline" href={`tel:${r.official_phone}`}>{phone(r.official_phone)}</a>}</TableCell>
       <TableCell className="num whitespace-nowrap">{r.enumerated && day(r.enumerated)}</TableCell>
-      <TableCell className="num max-w-44 pr-0 text-right">
+      <TableCell className="num max-w-44 text-right">
         <span className="font-medium">{r.size === null ? "Unknown" : count(r.size)}</span>
         <span className="block text-muted-foreground">{count(r.nearby)} at this address</span>
         {r.owner_sites > 1 && <span className="block text-muted-foreground">{count(r.owner_clinicians)} across {count(r.owner_sites)} addresses</span>}

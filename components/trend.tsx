@@ -13,10 +13,10 @@ export function Trend({ years, names, note, views }: { years: { year: number; mi
   for (const y of shown) for (const c of y.mix?.codes ?? []) peak.set(c.code, Math.max(peak.get(c.code) ?? 0, c.share));
   const series = [...peak].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, ROWS)
     .map(([code]) => ({ code, name: names.get(code) ?? "", values: shown.map((y) => y.mix?.codes.find((c) => c.code === code)?.share ?? null) }));
-  const end = (i: number) => (i === shown.length - 1 ? "pr-0" : ""), missing = shown.filter((y) => !y.mix).map((y) => y.year);
+  const missing = shown.filter((y) => !y.mix).map((y) => y.year);
   return (
     <section aria-labelledby="trend">
-      <h2 id="trend" className="text-lg font-semibold">Code mix by year</h2>
+      <h2 id="trend" className="text-base font-semibold">Code mix by year</h2>
       {views}
       <p className="max-w-3xl text-sm text-muted-foreground">
         {note && `${note} `}
@@ -25,12 +25,12 @@ export function Trend({ years, names, note, views }: { years: { year: number; mi
       </p>
       <TrendChart years={shown.map((y) => y.year)} series={series.slice(0, LINES)} />
       <Table className="num mt-6 min-w-[36rem]">
-        <thead><TableRow><TableHead>Code</TableHead>{shown.map((y, i) => <TableHead key={y.year} className={`text-right ${end(i)}`}>{y.year}</TableHead>)}</TableRow></thead>
+        <thead><TableRow><TableHead>Code</TableHead>{shown.map((y) => <TableHead key={y.year} className="text-right">{y.year}</TableHead>)}</TableRow></thead>
         <tbody>
           {series.map((s) => <TableRow key={s.code}><TableCell className="max-w-56"><span className="font-medium">{s.code}</span> <span className="text-muted-foreground">{s.name}</span></TableCell>{shown.map((y, i) => (
-            <TableCell key={y.year} className={`text-right ${end(i)}`}>{!y.mix ? "No answer" : s.values[i] === null ? "–" : pct(s.values[i])}</TableCell>))}</TableRow>)}
-          <TableRow><TableCell className="text-muted-foreground">All services</TableCell>{shown.map((y, i) => <TableCell key={y.year} className={`text-right text-muted-foreground ${end(i)}`}>{y.mix ? count(y.mix.services) : "No answer"}</TableCell>)}</TableRow>
-          {note && <TableRow><TableCell className="text-muted-foreground">Clinicians counted</TableCell>{shown.map((y, i) => <TableCell key={y.year} className={`text-right text-muted-foreground ${end(i)}`}>{y.mix ? count(y.clinicians) : "No answer"}</TableCell>)}</TableRow>}
+            <TableCell key={y.year} className="text-right">{!y.mix ? "No answer" : s.values[i] === null ? "–" : pct(s.values[i])}</TableCell>))}</TableRow>)}
+          <TableRow><TableCell className="text-muted-foreground">All services</TableCell>{shown.map((y) => <TableCell key={y.year} className="text-right text-muted-foreground">{y.mix ? count(y.mix.services) : "No answer"}</TableCell>)}</TableRow>
+          {note && <TableRow><TableCell className="text-muted-foreground">Clinicians counted</TableCell>{shown.map((y) => <TableCell key={y.year} className="text-right text-muted-foreground">{y.mix ? count(y.clinicians) : "No answer"}</TableCell>)}</TableRow>}
         </tbody>
       </Table>
     </section>

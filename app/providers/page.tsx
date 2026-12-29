@@ -21,12 +21,12 @@ export default async function ProvidersPage({ searchParams }: PageProps<"/provid
   if (isValidNpi(digits)) redirect(`/providers/${digits}`);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Look up a provider</h1>
-        <p className="mt-1 max-w-2xl text-muted-foreground">See a provider&apos;s registry profile, what they billed Original Medicare, and how the amounts compare with the fee schedule.</p>
+        <h1 className="text-xl font-semibold tracking-tight">Look up a provider</h1>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">See a provider&apos;s registry profile, what they billed Original Medicare, and how the amounts compare with the fee schedule.</p>
       </div>
-      <Form action="/providers" key={`${q}|${state}`} className="grid items-end gap-4 rounded-md border bg-card p-4 sm:grid-cols-[1fr_12rem_auto] sm:p-6">
+      <Form action="/providers" key={`${q}|${state}`} className="grid items-end gap-4 rounded-lg border bg-card p-4 sm:grid-cols-[1fr_12rem_auto]">
         <div className="space-y-1.5"><Label htmlFor="q">NPI, or the name of a person or organization</Label><Input id="q" name="q" defaultValue={q} required minLength={2} maxLength={100} autoComplete="off" /></div>
         <div className="space-y-1.5"><Label htmlFor="state">State</Label>
           <NativeSelect id="state" name="state" defaultValue={state}><option value="">Any state</option>{STATES.map((s) => <option key={s}>{s}</option>)}</NativeSelect></div>
@@ -50,12 +50,12 @@ async function Results({ q, digits, state }: { q: string; digits: string; state:
   if (found.providers.length === 0) return <Alert>No active provider matches “{q}”{state && ` in ${state}`}. Try only the last name, or a different state.</Alert>;
   return (
     <section aria-labelledby="results">
-      <h2 id="results" className="text-lg font-semibold">{found.more ? `First ${found.providers.length} matches` : found.providers.length === 1 ? "1 match" : `${found.providers.length} matches`}</h2>
+      <h2 id="results" className="text-base font-semibold">{found.more ? `First ${found.providers.length} matches` : found.providers.length === 1 ? "1 match" : `${found.providers.length} matches`}</h2>
       {found.more && <p className="text-sm text-muted-foreground">There are more. Add a first name or a state to narrow the list.</p>}
-      <ul className="mt-3 divide-y border-y">
+      <ul className="mt-3 divide-y overflow-hidden rounded-lg border bg-card">
         {found.providers.map((r) => (
           <li key={r.npi}>
-            <Link href={`/providers/${r.npi}`} prefetch={false} className="grid gap-x-6 gap-y-0.5 py-3 hover:bg-accent sm:grid-cols-[1fr_1fr_auto] sm:px-2">
+            <Link href={`/providers/${r.npi}`} prefetch={false} className="grid gap-x-6 gap-y-0.5 px-4 py-2.5 text-sm hover:bg-accent sm:grid-cols-[1fr_1fr_auto]">
               <span><span className="font-medium">{r.name}{r.credential && `, ${r.credential}`}</span>{r.otherNames.length > 0 && <span className="block text-sm text-muted-foreground">Also known as {r.otherNames.slice(0, 2).join("; ")}</span>}</span>
               <span className="text-sm text-muted-foreground">{[r.specialties[0]?.name, r.locations[0] && `${r.locations[0].city}, ${r.locations[0].state}`].filter(Boolean).join(" · ")}</span>
               <span className="num text-sm text-muted-foreground">{r.npi}</span>

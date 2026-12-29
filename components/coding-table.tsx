@@ -32,7 +32,7 @@ export function CodingTable({ mix, peers, names }: TableProps) {
     <Table className="num mt-4 min-w-[60rem]">
       <thead><TableRow>
         <TableHead>Code</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Share of services</TableHead>
-        <TableHead>Against peers</TableHead><TableHead className="text-right">Peers, 10th to 90th percentile</TableHead><TableHead className="text-right">Per patient day</TableHead><TableHead className="text-right">Peers per day</TableHead><TableHead className="pr-0 text-right">Peers with this code</TableHead>
+        <TableHead>Against peers</TableHead><TableHead className="text-right">Peers, 10th to 90th percentile</TableHead><TableHead className="text-right">Per patient day</TableHead><TableHead className="text-right">Peers per day</TableHead><TableHead className="text-right">Peers with this code</TableHead>
       </TableRow></thead>
       <tbody>{mix.codes.map((c) => {
         const p = by.get(c.code);
@@ -45,7 +45,7 @@ export function CodingTable({ mix, peers, names }: TableProps) {
             <TableCell className="text-right">{p && `${pct(p.share[0])} to ${pct(p.share[2])}`}</TableCell>
             <TableCell className="text-right">{c.perDay.toFixed(2)}</TableCell>
             <TableCell className="text-right">{p && `${p.perDay[0].toFixed(2)} to ${p.perDay[2].toFixed(2)}`}</TableCell>
-            <TableCell className="pr-0 text-right">{p && pct(p.billers / p.peers)}</TableCell>
+            <TableCell className="text-right">{p && pct(p.billers / p.peers)}</TableCell>
           </TableRow>
         );
       })}</tbody>
@@ -60,7 +60,7 @@ export function GroupTable({ mix, peers, names, team }: TableProps & { team: num
     <Table className="num mt-4 min-w-[52rem]">
       <thead><TableRow>
         <TableHead>Code</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Share here</TableHead><TableHead className="text-right">Share for all peers</TableHead><TableHead className="text-right">Difference, points</TableHead>
-        <TableHead className="text-right">Clinicians here with this code</TableHead><TableHead className="text-right">Peers with this code</TableHead><TableHead className="pr-0 text-right">Per patient day</TableHead>
+        <TableHead className="text-right">Clinicians here with this code</TableHead><TableHead className="text-right">Peers with this code</TableHead><TableHead className="text-right">Per patient day</TableHead>
       </TableRow></thead>
       <tbody>{mix.codes.map((c) => {
         const p = by.get(c.code), all = p && p.services / p.totalServices, gap = all === undefined ? null : (c.share - all) * 100;
@@ -73,7 +73,7 @@ export function GroupTable({ mix, peers, names, team }: TableProps & { team: num
             <TableCell className={`text-right ${gap !== null && Math.abs(gap) >= 5 ? "font-medium" : ""}`}>{gap === null ? "" : Math.abs(gap) < 0.05 ? "0.0" : `${gap > 0 ? "+" : "−"}${Math.abs(gap).toFixed(1)}`}</TableCell>
             <TableCell className="text-right">{pct(c.clinicians / team)}</TableCell>
             <TableCell className="text-right">{p && pct(p.billers / p.peers)}</TableCell>
-            <TableCell className="pr-0 text-right">{c.perDay.toFixed(2)}</TableCell>
+            <TableCell className="text-right">{c.perDay.toFixed(2)}</TableCell>
           </TableRow>
         );
       })}</tbody>

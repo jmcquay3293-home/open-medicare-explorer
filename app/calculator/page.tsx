@@ -25,10 +25,10 @@ export default async function CalculatorRoute({ searchParams }: PageProps<"/calc
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">What does Medicare pay for this code?</h1>
-        <p className="mt-1 max-w-2xl text-muted-foreground">Enter a CPT or HCPCS code to see the allowed amount, the math behind it, and how often Medicare denies it nationally.</p>
+        <h1 className="text-xl font-semibold tracking-tight">What does Medicare pay for this code?</h1>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Enter a CPT or HCPCS code to see the allowed amount, the math behind it, and how often Medicare denies it nationally.</p>
         <p className="mt-2 text-xs text-muted-foreground">CPT copyright 2025, 2026 American Medical Association. All rights reserved.</p>
       </div>
       {data && data.releases.length > 0 ? (
@@ -51,7 +51,7 @@ export default async function CalculatorRoute({ searchParams }: PageProps<"/calc
 
 function CalculatorFields({ form, data }: { form: CalculatorForm; data: CalculatorPage }) {
   return (
-    <Form action="/calculator" key={JSON.stringify(form)} className="grid gap-4 rounded-md border bg-card p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-6">
+    <Form action="/calculator" key={JSON.stringify(form)} className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-6">
       <Field id="code" label="CPT or HCPCS code" className="lg:col-span-2">
         <Input id="code" name="code" defaultValue={form.code} placeholder="99213" maxLength={5} required autoComplete="off" autoCapitalize="characters" />
       </Field>
@@ -104,9 +104,9 @@ function Result({ form, r }: { form: CalculatorForm; r: CalculatorResult }) {
   ];
   const floored = r.place && r.workGpci !== r.place.work_gpci;
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <section aria-labelledby="amount">
-        <h2 id="amount" className="text-lg font-semibold">
+        <h2 id="amount" className="text-base font-semibold">
           {r.rvu.hcpcs_code}{form.modifier && `-${form.modifier}`} <span className="font-normal text-muted-foreground">{r.rvu.short_desc}</span>
         </h2>
         <p className="text-sm text-muted-foreground">{where}. Services {period(r.release)}.</p>
@@ -122,18 +122,18 @@ function Result({ form, r }: { form: CalculatorForm; r: CalculatorResult }) {
 
       {parts && r.payment && (
         <section aria-labelledby="math">
-          <h2 id="math" className="text-lg font-semibold">How the amount is calculated</h2>
+          <h2 id="math" className="text-base font-semibold">How the amount is calculated</h2>
           <Table className="num mt-2">
-            <thead><TableRow><TableHead>Part</TableHead><TableHead className="text-right">RVU</TableHead><TableHead className="text-right">× Local index (GPCI)</TableHead><TableHead className="pr-0 text-right">Adjusted RVU</TableHead></TableRow></thead>
+            <thead><TableRow><TableHead>Part</TableHead><TableHead className="text-right">RVU</TableHead><TableHead className="text-right">× Local index (GPCI)</TableHead><TableHead className="text-right">Adjusted RVU</TableHead></TableRow></thead>
             <tbody>
               {parts.map((p) => (
-                <TableRow key={p.name}><TableCell>{p.name}</TableCell><TableCell className="text-right">{p.rvu}</TableCell><TableCell className="text-right">{p.gpci}</TableCell><TableCell className="pr-0 text-right">{p.adjusted}</TableCell></TableRow>
+                <TableRow key={p.name}><TableCell>{p.name}</TableCell><TableCell className="text-right">{p.rvu}</TableCell><TableCell className="text-right">{p.gpci}</TableCell><TableCell className="text-right">{p.adjusted}</TableCell></TableRow>
               ))}
-              <TableRow className="font-medium"><TableCell colSpan={3}>Total adjusted RVUs</TableCell><TableCell className="pr-0 text-right">{r.payment.totalAdjusted}</TableCell></TableRow>
-              <TableRow><TableCell colSpan={3}>× Conversion factor, dollars per RVU</TableCell><TableCell className="pr-0 text-right">${r.cf}</TableCell></TableRow>
-              <TableRow className="font-medium"><TableCell colSpan={3}>Formula amount</TableCell><TableCell className="pr-0 text-right">{money(r.payment.formulaAmount)}</TableCell></TableRow>
-              {r.payment.capApplied && <TableRow><TableCell colSpan={3}>Imaging cap (lower, so it applies)</TableCell><TableCell className="pr-0 text-right">{money(r.payment.capAmount!)}</TableCell></TableRow>}
-              {r.percent !== 100 && <TableRow className="font-medium"><TableCell colSpan={3}>× {r.percent}% for both sides</TableCell><TableCell className="pr-0 text-right">{money(r.payment.allowed)}</TableCell></TableRow>}
+              <TableRow className="font-medium"><TableCell colSpan={3}>Total adjusted RVUs</TableCell><TableCell className="text-right">{r.payment.totalAdjusted}</TableCell></TableRow>
+              <TableRow><TableCell colSpan={3}>× Conversion factor, dollars per RVU</TableCell><TableCell className="text-right">${r.cf}</TableCell></TableRow>
+              <TableRow className="font-medium"><TableCell colSpan={3}>Formula amount</TableCell><TableCell className="text-right">{money(r.payment.formulaAmount)}</TableCell></TableRow>
+              {r.payment.capApplied && <TableRow><TableCell colSpan={3}>Imaging cap (lower, so it applies)</TableCell><TableCell className="text-right">{money(r.payment.capAmount!)}</TableCell></TableRow>}
+              {r.percent !== 100 && <TableRow className="font-medium"><TableCell colSpan={3}>× {r.percent}% for both sides</TableCell><TableCell className="text-right">{money(r.payment.allowed)}</TableCell></TableRow>}
             </tbody>
           </Table>
           <div className="mt-2 max-w-3xl space-y-1 text-sm text-muted-foreground">
@@ -145,7 +145,7 @@ function Result({ form, r }: { form: CalculatorForm; r: CalculatorResult }) {
       )}
 
       <section aria-labelledby="denials">
-        <h2 id="denials" className="text-lg font-semibold">National volume and denials{r.volume && `, ${r.volume.data_year}`}</h2>
+        <h2 id="denials" className="text-base font-semibold">National volume and denials{r.volume && `, ${r.volume.data_year}`}</h2>
         {r.volume && r.rate ? (
           <>
             <dl className="num mt-3 flex flex-wrap gap-x-12 gap-y-4">

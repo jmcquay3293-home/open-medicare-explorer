@@ -6,25 +6,25 @@ import { getSyncRows, type SyncRow } from "@/lib/queries";
 export const metadata: Metadata = { title: "Methodology" };
 export const dynamic = "force-dynamic";
 
-const H = ({ children }: { children: React.ReactNode }) => <h2 className="text-lg font-semibold">{children}</h2>;
+const H = ({ children }: { children: React.ReactNode }) => <h2 className="text-base font-semibold">{children}</h2>;
 
 export default async function Methodology() {
   let rows: SyncRow[] | null = null;
   try { rows = await getSyncRows(); } catch (e) { console.error("methodology failed", e); }
   return (
-    <div className="max-w-3xl space-y-8 leading-relaxed">
-      <h1 className="text-2xl font-semibold tracking-tight">Methodology</h1>
+    <div className="max-w-3xl space-y-6 leading-relaxed">
+      <h1 className="text-xl font-semibold tracking-tight">Methodology</h1>
       <section className="space-y-3">
         <H>Data loaded now</H>
         {rows && rows.length > 0 ? (
           <Table>
-            <thead><TableRow><TableHead>Dataset</TableHead><TableHead>Release</TableHead><TableHead className="text-right">Rows</TableHead><TableHead className="pr-0 text-right">Loaded</TableHead></TableRow></thead>
+            <thead><TableRow><TableHead>Dataset</TableHead><TableHead>Release</TableHead><TableHead className="text-right">Rows</TableHead><TableHead className="text-right">Loaded</TableHead></TableRow></thead>
             <tbody>{rows.map((r) => (
               <TableRow key={r.dataset_name}>
                 <TableCell>{r.source_url ? <a className="underline" href={r.source_url}>{r.dataset_name}</a> : r.dataset_name}</TableCell>
                 <TableCell>{r.source_version}</TableCell>
                 <TableCell className="num text-right">{r.row_count?.toLocaleString("en-US") ?? "Live"}</TableCell>
-                <TableCell className="num pr-0 text-right">{r.last_updated_at?.toLocaleDateString("en-US", { timeZone: "America/New_York" }) ?? "On request"}</TableCell>
+                <TableCell className="num text-right">{r.last_updated_at?.toLocaleDateString("en-US", { timeZone: "America/New_York" }) ?? "On request"}</TableCell>
               </TableRow>))}</tbody>
           </Table>
         ) : <p>{rows ? "No data has been loaded yet." : "The database is not responding right now."}</p>}
@@ -91,6 +91,7 @@ export default async function Methodology() {
         <ul className="list-disc space-y-2 pl-5">
           <li><strong>New clinicians.</strong> Type 1 NPIs in the disciplines listed. Most are recent graduates, because an NPI is kept for life. Nurse practitioners and PAs are not included, because the registry does not give their field.</li>
           <li><strong>Matched to a practice.</strong> The clinician registered the same phone number, or failing that the same street address, as one practice in their field and no other. An address match is weaker: it can be a neighbor in the same building.</li>
+          <li><strong>Comparisons.</strong> Each total sits next to the same number of days just before it. Added locations were first tracked on December 27, 2026, so expanding practices get no comparison until both periods fall after that date, and the weekly chart leaves added locations out.</li>
           <li><strong>Practice size.</strong> For a new or expanding practice, the owner size described under Prospects. For a clinician&apos;s practice, the clinicians counted under Established practices.</li>
           <li><strong>Privacy.</strong> Many clinicians register a home address, so the list shows only an NPI, a city and the matched practice.</li>
         </ul>

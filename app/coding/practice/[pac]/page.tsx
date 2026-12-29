@@ -46,7 +46,7 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
   const head = (
     <div>
       <p className="text-sm"><Link href="/coding" className="underline">Coding patterns</Link></p>
-      <h1 className="mt-3 text-2xl font-semibold tracking-tight">{practice.name}</h1>
+      <h1 className="mt-3 text-xl font-semibold tracking-tight">{practice.name}</h1>
       <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
         <dt className="text-muted-foreground">Group NPI</dt><dd className="num">{practice.npis.length === 0 ? "Not in CMS's current enrollment list, so the group may have closed or changed since 2024" : practice.npis.map((n, i) => <span key={n}>{i > 0 && ", "}<Link className="underline" prefetch={false} href={`/providers/${n}`}>{n}</Link></span>)}</dd>
         <dt className="text-muted-foreground">Enrolled in</dt><dd>{practice.states.join(", ")}</dd>
@@ -70,10 +70,10 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
   const url = (extra: Record<string, string>) => `/coding/practice/${pac}?${new URLSearchParams({ prof: pick.p.id, ...extra })}`;
   const team = [...Map.groupBy(pick.rows, (r) => r.npi)].map(([npi, r]) => ({ npi, name: r[0].name, city: `${r[0].city}, ${r[0].state}`, mix: codeMix(r) })).sort((a, b) => b.mix.services - a.mix.services);
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       {head}
       <section aria-labelledby="mix">
-        <h2 id="mix" className="text-lg font-semibold">Estimated code mix, {inText(pick.p)}, {live.version}</h2>
+        <h2 id="mix" className="text-base font-semibold">Estimated code mix, {inText(pick.p)}, {live.version}</h2>
         {choices.length > 1 && <p className="text-sm">Also here: {choices.filter((x) => x !== pick).map((x, i) => <span key={x.p.id}>{i > 0 && ", "}<Link className="underline" prefetch={false} href={`/coding/practice/${pac}?prof=${x.p.id}`}>{inText(x.p)} ({count(x.npis)})</Link></span>)}</p>}
         <p className="text-sm text-muted-foreground">{count(mix.services)} services from {count(pick.npis)} {pick.npis === 1 ? "clinician" : "clinicians"}.</p>
         <PeerNote rows={peers.rows} state={peers.state} name={inText(pick.p)} href={states.length === 1 && (peers.state || query.peers === "us") ? { state: url({}), us: url({ peers: "us" }) } : null} />
@@ -83,11 +83,11 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
       {pick.npis > TREND_MAX ? <p className="text-sm text-muted-foreground">Yearly trends are shown for practices with up to {TREND_MAX} counted clinicians.</p>
         : <Suspense key={`${pick.p.id}${query.trend}`} fallback={<p role="status" className="text-sm text-muted-foreground">Loading earlier years from Medicare…</p>}><PracticeTrend pac={pac} npis={team.map((t) => t.npi)} profession={pick.p} team={query.trend === "team"} url={url} /></Suspense>}
       <section aria-labelledby="team">
-        <h2 id="team" className="text-lg font-semibold">Clinicians counted</h2>
+        <h2 id="team" className="text-base font-semibold">Clinicians counted</h2>
         <Table className="num mt-3">
-          <thead><TableRow><TableHead>Name</TableHead><TableHead>Location</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="pr-0">Top codes</TableHead></TableRow></thead>
+          <thead><TableRow><TableHead>Name</TableHead><TableHead>Location</TableHead><TableHead className="text-right">Services</TableHead><TableHead >Top codes</TableHead></TableRow></thead>
           <tbody>{team.slice(0, query.all === "1" ? undefined : FIRST).map((t) => (
-            <TableRow key={t.npi}><TableCell><Link className="font-medium underline" prefetch={false} href={`/coding/${t.npi}`}>{t.name}</Link></TableCell><TableCell>{t.city}</TableCell><TableCell className="text-right">{count(t.mix.services)}</TableCell><TableCell className="pr-0">{t.mix.codes.slice(0, 3).map((c) => `${c.code} ${Math.round(c.share * 100)}%`).join(", ")}</TableCell></TableRow>))}</tbody>
+            <TableRow key={t.npi}><TableCell><Link className="font-medium underline" prefetch={false} href={`/coding/${t.npi}`}>{t.name}</Link></TableCell><TableCell>{t.city}</TableCell><TableCell className="text-right">{count(t.mix.services)}</TableCell><TableCell >{t.mix.codes.slice(0, 3).map((c) => `${c.code} ${Math.round(c.share * 100)}%`).join(", ")}</TableCell></TableRow>))}</tbody>
         </Table>
         {query.all !== "1" && team.length > FIRST && <p className="mt-3 text-sm"><Link className="underline" prefetch={false} href={url({ all: "1" })}>Show all {count(team.length)}</Link></p>}
       </section>
@@ -100,7 +100,7 @@ async function PracticeTrend({ pac, npis, profession, team, url }: { pac: string
   const fits = (type: string) => (profession.kind === "advanced" ? isAdvanced(type) : professionOf(type)?.id === profession.id);
   const view = (label: string, href: string, on: boolean) => <Link href={href} scroll={false} prefetch={false} aria-current={on ? "true" : undefined} className={on ? "font-medium" : "underline"}>{label}</Link>;
   const views = <p className="my-2 flex flex-wrap gap-x-5 text-sm">{view("Same clinicians every year", url({}), !team)}{view("Actual team each year", url({ trend: "team" }), team)}</p>;
-  const none = (why: string) => <section aria-labelledby="trend"><h2 id="trend" className="text-lg font-semibold">Code mix by year</h2>{views}<p className="max-w-3xl text-sm text-muted-foreground">{why}</p></section>;
+  const none = (why: string) => <section aria-labelledby="trend"><h2 id="trend" className="text-base font-semibold">Code mix by year</h2>{views}<p className="max-w-3xl text-sm text-muted-foreground">{why}</p></section>;
 
   let years: { year: number; rows: NamedRow[] | null }[], note: string;
   if (team) {

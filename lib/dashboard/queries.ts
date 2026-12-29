@@ -20,6 +20,17 @@ export const getGroups = (f: DashFilters) => query<Group>(
      (count(*) FILTER (WHERE NOT now AND k IN ('person', 'matched')))::int AS "peopleBefore", (count(*) FILTER (WHERE NOT now AND k = 'matched'))::int AS "matchedBefore"
    FROM y GROUP BY specialty`, [f.state, fieldsOf(f.field), Number(f.days)]);
 
+export interface WeekRow { from: string; to: string; fresh: number; growing: number; people: number; matched: number }
+/** The last 13 full weeks. Added locations are left out: they were not tracked before December 2026, so they would fake a rise. */
+export const getWeeks = (f: DashFilters) => query<WeekRow>(
+  `WITH x AS (
+     SELECT specialty, kind AS k, enumerated AS at FROM prospect_org WHERE kind IN ('new', 'expanding') AND ($1 = '' OR state = $1)
+     UNION ALL SELECT specialty, CASE WHEN practice = '' THEN 'person' ELSE 'matched' END, enumerated FROM recent_clinician WHERE $1 = '' OR state = $1
+   ), w AS (SELECT ${AS_OF} - 7 * i AS till FROM generate_series(0, 12) i)
+   SELECT (till - 6)::text AS "from", till::text AS "to", (count(*) FILTER (WHERE k = 'new'))::int AS fresh, (count(*) FILTER (WHERE k = 'expanding'))::int AS growing,
+     (count(*) FILTER (WHERE k IN ('person', 'matched')))::int AS people, (count(*) FILTER (WHERE k = 'matched'))::int AS matched
+   FROM w LEFT JOIN x ON at > till - 7 AND at <= till AND specialty = ANY($2) GROUP BY till ORDER BY till`, [f.state, fieldsOf(f.field)]);
+
 export interface FeedRow {
   type: 1 | 2; npi: string; name: string; event: "new" | "expanding" | "clinician"; detail: string; specialty: string; city: string; state: string; happened: string; size: number | null;
   practice_npi: string | null; sure: boolean; total: number;

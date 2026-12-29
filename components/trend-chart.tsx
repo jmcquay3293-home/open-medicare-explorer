@@ -38,7 +38,7 @@ export function TrendChart({ years, series }: { years: number[]; series: Series[
           <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
             {series.map((s, i) => <path key={s.code} d={path(s.values)} fill="none" stroke={color(i)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
           </svg>
-          {series.map((s, i) => s.values.map((v, k) => v !== null && <span key={`${s.code}${k}`} aria-hidden className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-background" style={{ left: `${x(k)}%`, top: `${y(v)}%`, background: color(i) }} />))}
+          {series.map((s, i) => s.values.map((v, k) => v !== null && <span key={`${s.code}${k}`} aria-hidden className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card" style={{ left: `${x(k)}%`, top: `${y(v)}%`, background: color(i) }} />))}
           {at !== null && (
             <div role="status" className={`pointer-events-none absolute top-0 z-20 rounded-md border bg-card px-3 py-2 text-sm shadow-md ${at < years.length / 2 ? "ml-3" : "-translate-x-[calc(100%+0.75rem)]"}`} style={{ left: `${x(at)}%` }}>
               <p className="text-muted-foreground">{years[at]}</p>

@@ -26,10 +26,10 @@ export default async function ProviderPage({ params, searchParams }: PageProps<"
   const { profile, billing } = await loadAudit(npi);
   const p = profile.ok ? profile.value : null, b = billing.ok ? billing.value : null;
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       <div>
         <p className="text-sm"><Link href="/providers" className="underline">Look up another provider</Link></p>
-        <h1 className="mt-3 text-2xl font-semibold tracking-tight">{p ? `${p.name}${p.credential ? `, ${p.credential}` : ""}` : `NPI ${npi}`}</h1>
+        <h1 className="mt-3 text-xl font-semibold tracking-tight">{p ? `${p.name}${p.credential ? `, ${p.credential}` : ""}` : `NPI ${npi}`}</h1>
         {p ? <Profile p={p} /> : (
           <div className="mt-4"><Alert>{profile.ok
             ? "The NPPES registry does not list this NPI. The number is well formed, so it was either never issued or has been deactivated. The registry removes deactivated numbers and does not say which it is."
@@ -38,7 +38,7 @@ export default async function ProviderPage({ params, searchParams }: PageProps<"
       </div>
       {b ? <BillingSection npi={npi} b={b} all={all} /> : (
         <section aria-labelledby="billing" className="space-y-3">
-          <h2 id="billing" className="text-lg font-semibold">Original Medicare billing</h2>
+          <h2 id="billing" className="text-base font-semibold">Original Medicare billing</h2>
           {billing.ok
             ? <p className="max-w-3xl text-muted-foreground">CMS published no billing for this NPI. Common reasons are that a group billed under its own NPI, every service went to 10 or fewer Medicare patients, or the provider did not bill Original Medicare Part B that year. Hospitals and home health agencies are in other datasets.</p>
             : <Alert>Medicare&apos;s billing data is not responding. Please try again in a minute.</Alert>}
@@ -82,7 +82,7 @@ function BillingSection({ npi, b, all }: { npi: string; b: Billing; all: boolean
   const reduced = priced.filter((r) => r.verdict.kind === "below" && r.verdict.reduced).length;
   return (
     <section aria-labelledby="billing">
-      <h2 id="billing" className="text-lg font-semibold">Original Medicare billing, {b.year}</h2>
+      <h2 id="billing" className="text-base font-semibold">Original Medicare billing, {b.year}</h2>
       <p className="text-sm text-muted-foreground">{b.use.specialty}, {b.use.city}, {b.use.state} {b.use.zip}. {b.place ? `Payment area: ${b.place.locality_name}, ${b.place.state}.` : "CMS's ZIP file does not give one payment area for this address, so there is no comparison."}</p>
       {(professionOf(b.use.specialty) || isAdvanced(b.use.specialty)) && <p className="mt-1 text-sm"><Link className="underline" prefetch={false} href={`/coding/${npi}`}>Compare this clinician&apos;s coding pattern with peers</Link></p>}
       <dl className="num mt-4 flex flex-wrap gap-x-12 gap-y-4">
@@ -98,7 +98,7 @@ function BillingSection({ npi, b, all }: { npi: string; b: Billing; all: boolean
         {!b.use.participating && <p>This provider was non-participating, which lowers Medicare&apos;s schedule by 5%. The expected amounts reflect that.</p>}
       </div>
       <Table className="num mt-4 min-w-[56rem]">
-        <thead><TableRow><TableHead>Service</TableHead><TableHead>Setting</TableHead><TableHead className="text-right">Patients</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Average charge</TableHead><TableHead className="text-right">Average allowed</TableHead><TableHead className="text-right">Expected {b.year}</TableHead><TableHead>Comparison</TableHead><TableHead className="pr-0 text-right">Denied nationally{b.denialYear && `, ${b.denialYear}`}</TableHead></TableRow></thead>
+        <thead><TableRow><TableHead>Service</TableHead><TableHead>Setting</TableHead><TableHead className="text-right">Patients</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Average charge</TableHead><TableHead className="text-right">Average allowed</TableHead><TableHead className="text-right">Expected {b.year}</TableHead><TableHead>Comparison</TableHead><TableHead className="text-right">Denied nationally{b.denialYear && `, ${b.denialYear}`}</TableHead></TableRow></thead>
         <tbody>{shown.map((r) => <ServiceLine key={`${r.code}${r.facility}`} r={r} zip={b.use.zip} />)}</tbody>
       </Table>
       {shown.length < b.rows.length && <p className="mt-3 text-sm"><Link className="underline" prefetch={false} href={`/providers/${npi}?all=1`}>Show all {b.rows.length} services</Link>. These are the {FIRST} with the most Medicare spending.</p>}
@@ -118,7 +118,7 @@ function ServiceLine({ r, zip }: { r: AuditRow; zip: string }) {
       <TableCell className="text-right">{money(r.avgAllowed)}</TableCell>
       <TableCell className="text-right">{r.verdict.kind === "none" ? "" : range(r.verdict.expected)}</TableCell>
       <TableCell className="max-w-56">{verdictText(r.verdict)}</TableCell>
-      <TableCell className="pr-0 text-right">{r.denial ? rate(r.denial) : "Not published"}</TableCell>
+      <TableCell className="text-right">{r.denial ? rate(r.denial) : "Not published"}</TableCell>
     </TableRow>
   );
 }
