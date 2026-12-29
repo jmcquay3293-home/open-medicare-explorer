@@ -67,6 +67,8 @@ export function sizeOwner(o: Org, linked: Linked[], extra: (npi: string) => stri
   return { clinicians, sites: sites.size, medicare, possible, size: best === 0 || (best === 1 && possible > 0) ? null : best };
 }
 
+/** This many clinicians at an address means a practice was already there. */
+const CROWD = 3;
 const yearBefore = (iso: string) => `${Number(iso.slice(0, 4)) - 1}${iso.slice(4)}`;
 
 /**
@@ -74,10 +76,11 @@ const yearBefore = (iso: string) => `${Number(iso.slice(0, 4)) - 1}${iso.slice(4
  * before it. `extra` gives the other addresses a registration lists: an office its
  * owner already listed is not a new one just because it got its own NPI. `inUse`
  * gives the date a clinician in the field already listed the practice's phone.
+ * `longHere` counts clinicians in the field who listed the address by a date.
  * "Expanding" needs an owner at least a year old: several sites registered
  * together are a new owner, not a growing one.
  */
-export function classify(orgs: Org[], since: string, links = linker(orgs), extra: (npi: string) => string[] = () => [], inUse: (o: Org) => string | null = () => null): Map<string, Verdict> {
+export function classify(orgs: Org[], since: string, links = linker(orgs), extra: (npi: string) => string[] = () => [], inUse: (o: Org) => string | null = () => null, longHere: (o: Org, before: string) => number = () => 0): Map<string, Verdict> {
   const earlier = (a: Org, b: Org) => a.enumerated < b.enumerated || (a.enumerated === b.enumerated && a.npi < b.npi);
   const out = new Map<string, Verdict>();
   for (const o of orgs) {
@@ -89,12 +92,13 @@ export function classify(orgs: Org[], since: string, links = linker(orgs), extra
     // Certain links first, then the oldest, which says most about how long the owner has been around.
     const before = linked.filter((x) => earlier(x.org, o)).sort((a, b) => +b.sure - +a.sure || (earlier(a.org, b.org) ? -1 : 1));
     const same = before.find((x) => here && placeKey(x.org.street, x.org.zip) === here), listed = before.find((x) => here && extra(x.org.npi).includes(here));
-    const settled = before.find((x) => x.org.enumerated <= old), recent = before[0], used = settled ? null : inUse(o);
+    const settled = before.find((x) => x.org.enumerated <= old), recent = before[0], used = settled ? null : inUse(o), crowd = settled ? 0 : longHere(o, old);
     const say = (x: Linked) => `${x.org.name} (registered ${x.org.enumerated.slice(0, 4)}) has ${x.how}${x.sure ? "" : ". A possible match only"}`;
     out.set(o.npi, same ? { kind: "paperwork", reason: `At the same address, ${say(same)}`, related }
       : listed ? { kind: "paperwork", reason: `Not a new address: ${listed.org.name} (registered ${listed.org.enumerated.slice(0, 4)}) already lists it`, related }
       : settled ? { kind: "expanding", reason: `At another address, ${say(settled)}`, related }
       : used && used <= old ? { kind: "paperwork", reason: `A clinician already listed this phone number in ${used.slice(0, 4)}, so this looks like an existing practice with a new company`, related }
+      : crowd >= CROWD ? { kind: "paperwork", reason: `${crowd} clinicians in this field already listed this address over a year before, so this looks like an existing practice with a new company`, related }
       : recent ? { kind: "new", reason: `A new owner with more than one site. At another address, ${say(recent)}`, related }
       : { kind: "new", reason: o.parent ? `No earlier registration found. Lists ${o.parent} as its parent` : "No earlier registration found with this name, official or phone", related });
   }

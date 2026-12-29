@@ -20,12 +20,12 @@ import { coveredTo, findFiles, NPPES_PAGE } from "../lib/prospects/files";
 import { professionById } from "../lib/coding/professions";
 import { matchNewcomers } from "../lib/prospects/newcomers";
 import { APP, buildOwners, RECENT_DAYS, SIZE, type Owner } from "../lib/prospects/owners";
-import { placeKey, placeReader, registryReader, type Org, type Person, type Place } from "../lib/prospects/registry";
+import { placeKey, unitOf, placeReader, registryReader, type Org, type Person, type Place } from "../lib/prospects/registry";
 import { clinicOf, ANY_SPECIALTY } from "../lib/prospects/specialties";
 
 export const REGISTRY_DATASET = "New and growing practices (NPI registry)";
 /** Raise this when the matching rules change, so the next build works them out again. */
-export const REGISTRY_REV = 12;
+export const REGISTRY_REV = 13;
 export const SINCE = "2025-01-01";
 const log = (m: string) => console.log(`[npi] ${m}`);
 
@@ -139,7 +139,14 @@ export async function syncRegistry(databaseUrl: string): Promise<number> {
       const k = `${p.phone}|${clinicOf(p.specialty)?.id}`;
       if (p.phone && p.updated && p.updated < (listed.get(k) ?? "9")) listed.set(k, p.updated);
     }
-    const links = linker([...orgs.values()]), verdicts = classify([...orgs.values()], SINCE, links, extra, (o) => listed.get(`${o.phone}|${clinicOf(o.specialty)?.id}`) ?? null);
+    // Clinicians by address, to spot a "new" practice where several already worked. Suites must agree.
+    const at = new Map<string, Person[]>();
+    for (const b of batches) for (const p of b.people.values()) { const k = `${p.place}|${clinicOf(p.specialty)?.id}`, l = at.get(k); if (l) l.push(p); else at.set(k, [p]); }
+    const longHere = (o: Org, before: string) => {
+      const unit = unitOf(`${o.street} ${o.street2}`);
+      return (at.get(`${placeKey(o.street, o.zip)}|${clinicOf(o.specialty)?.id}`) ?? []).filter((p) => p.unit === unit && p.updated && p.updated <= before).length;
+    };
+    const links = linker([...orgs.values()]), verdicts = classify([...orgs.values()], SINCE, links, extra, (o) => listed.get(`${o.phone}|${clinicOf(o.specialty)?.id}`) ?? null, longHere);
     const asOf = batches.map((b) => b.to).sort().at(-1)!;
     const others = new Map(batches.flatMap((b) => [...b.others]));
     await withDb(databaseUrl, async (db) => {

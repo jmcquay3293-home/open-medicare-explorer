@@ -81,6 +81,13 @@ describe("leads that looked right but were not", () => {
     for (const n of ["COMMUNITY URGENT CARE LLC", "QUICK CARE OF ARKANSAS PLLC.", "WALK-IN MEDICAL CARE", "SMITH FAMILY CLINIC"]) expect([n, uc(n)]).toEqual([n, "new"]);
     expect(judge(org("1", "2026-12-01", { name: "SNOOPDIGI INC" }))).toEqual({ 1: "new" }); // other fields are left alone
   });
+  it("does not call a practice new where three clinicians already worked", () => {
+    // Found in December 2026: a chain that registers each location on its own, and a practice that had been open for years.
+    const o = org("1", "2026-10-15", { name: "HANDS OF HOPE QUEENS PT PC" }), seen: string[] = [];
+    const run = (n: number) => classify([o], "2025-01-01", linker([o]), () => [], () => null, (_, before) => { seen.push(before); return n; }).get("1")!.kind;
+    expect([run(3), run(2)]).toEqual(["paperwork", "new"]);
+    expect(seen[0]).toBe("2025-10-15");
+  });
   it("does not link practices that only have similar names", () => {
     // Tried in December 2026: most links were strangers, such as two different "Next Step" practices.
     expect(judge(org("1", "2007-01-01", { name: "NEXT STEP PHYSICAL THERAPY, PLLC" }), org("2", "2026-10-01", { name: "NEXT STEP OCCUPATIONAL THERAPY", specialty: "OT" }))).toEqual({ 2: "new" });
@@ -152,6 +159,9 @@ describe("registry files", () => {
     expect(f.monthly).toBe("https://download.cms.gov/nppes/NPPES_Data_Dissemination_December_2026_V2.zip");
     expect(f.weekly.map((w) => w.to)).toEqual(["2026-12-13", "2026-12-27"]);
     expect(() => findFiles("")).toThrow();
+    const both = findFiles('<a href="NPPES_Data_Dissemination_December_2026_V2.zip"></a><a href="NPPES_Data_Dissemination_January_2027_V2.zip"></a><a href="NPPES_Data_Dissemination_122826_010327_Weekly_V2.zip"></a><a href="NPPES_Data_Dissemination_010427_011027_Weekly_V2.zip"></a>');
+    expect(both.monthly).toContain("January_2027"); // the turn of the year
+    expect(both.weekly.map((w) => w.to)).toEqual(["2027-01-03", "2027-01-10"]);
     expect(coveredTo("npidata_pfile_20050523-20261213.csv")).toBe("2026-12-13");
   });
 });

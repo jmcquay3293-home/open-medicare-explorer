@@ -1,5 +1,5 @@
 import "server-only";
-import { query } from "../db";
+import { bigQuery, query } from "../db";
 import { ADVANCED, PROFESSIONS } from "./professions";
 import { SHARES, TEAMS, type CodeSearch } from "./search";
 import type { PeerRow } from "./stats";
@@ -63,9 +63,12 @@ const USES = `uses AS MATERIALIZED (
 /** A physician specialty brings its nurse practitioners and PAs along, so a practice's total is whole. */
 const scope = (f: CodeSearch) => [f.codes, f.profession ? [f.profession.id, ...ADVANCED.filter((p) => p.of === f.profession!.id).map((p) => p.id)] : PROFESSIONS.map((p) => p.id), f.state];
 
+/** One state is a small part of the table, so Postgres's own plan is best there. */
+const wide = (f: CodeSearch) => (f.state ? query : bigQuery);
+
 export const getCodeTotals = async (f: CodeSearch): Promise<CodeTotals> =>
-  (await query<CodeTotals>(
-    `WITH ${USES}, placed AS (SELECT u.s, EXISTS (SELECT 1 FROM practice_clinician l WHERE l.npi = u.npi AND l.sole) OR EXISTS (SELECT 1 FROM coding_solo o WHERE o.npi = u.npi) AS ok FROM uses u)
+  (await wide(f)<CodeTotals>(
+    `WITH ${USES}, placed AS (SELECT u.s, u.npi IN (SELECT npi FROM practice_clinician WHERE sole) OR u.npi IN (SELECT npi FROM coding_solo) AS ok FROM uses u)
      SELECT count(*)::int AS clinicians, coalesce(sum(s), 0) AS services, (count(*) FILTER (WHERE NOT ok))::int AS "unplacedClinicians", coalesce(sum(s) FILTER (WHERE NOT ok), 0) AS "unplacedServices" FROM placed`, scope(f)))[0];
 
 /**
@@ -75,7 +78,7 @@ export const getCodeTotals = async (f: CodeSearch): Promise<CodeTotals> =>
  */
 export function rankBillers(f: CodeSearch): Promise<Biller[]> {
   const share = SHARES.find((x) => x.id === f.share)!, team = TEAMS.find((x) => x.id === f.team)!;
-  return query<Biller>(
+  return wide(f)<Biller>(
     `WITH ${USES}, totals AS MATERIALIZED (
        SELECT u.npi, sum(u.t::float8) AS t FROM coding_total c, unnest(c.npis, c.services) u(npi, t) WHERE c.profession = ANY($2) AND ($3 = '' OR c.state = $3) GROUP BY u.npi),
      grp AS (
