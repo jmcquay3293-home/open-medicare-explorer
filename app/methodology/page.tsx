@@ -85,6 +85,16 @@ export default async function Methodology() {
           <li><strong>Nurse practitioners and PAs.</strong> CMS gives them no specialty. Theirs is taken from the groups they bill through: the specialty of over half of each group&apos;s enrolled physicians in April 2026. When that is mixed, not one we cover, or differs between their groups, they are listed under other or mixed groups. A PA&apos;s group can come from an employment record, because PAs could not assign their billing until 2022.</li>
         </ul>
       </section>
+      <section id="dashboard" className="space-y-3">
+        <H>Dashboard</H>
+        <p>The home page counts registrations in the national NPI registry over the period you pick, back from the date of the latest file. New and expanding practices (Type 2 NPIs) are decided as described under Prospects.</p>
+        <ul className="list-disc space-y-2 pl-5">
+          <li><strong>New clinicians.</strong> Type 1 NPIs in the disciplines listed. Most are recent graduates, because an NPI is kept for life. Nurse practitioners and PAs are not included, because the registry does not give their field.</li>
+          <li><strong>Matched to a practice.</strong> The clinician registered the same phone number, or failing that the same street address, as one practice in their field and no other. An address match is weaker: it can be a neighbor in the same building.</li>
+          <li><strong>Practice size.</strong> For a new or expanding practice, the owner size described under Prospects. For a clinician&apos;s practice, the clinicians counted under Established practices.</li>
+          <li><strong>Privacy.</strong> Many clinicians register a home address, so the list shows only an NPI, a city and the matched practice.</li>
+        </ul>
+      </section>
       <section className="space-y-3">
         <H>Prospects</H>
         <p>This list comes from the national NPI registry (NPPES): organizations registered since January 1, 2025, by their main specialty. It is rebuilt every week from CMS&apos;s monthly file and the weekly files since.</p>

@@ -1,0 +1,47 @@
+import "server-only";
+import { query } from "../db";
+import { LEADS } from "../prospects/queries";
+import { CLINICS, SPECIALTIES } from "../prospects/specialties";
+import { fieldsOf, type DashFilters, type FeedSort } from "./filters";
+
+export const FEED_PAGE = 25;
+const AS_OF = "(SELECT source_version::date FROM sync_metadata WHERE dataset_name = 'New and growing practices (NPI registry)')";
+
+export interface Group { specialty: string; fresh: number; growing: number; people: number; matched: number; freshBefore: number; growingBefore: number; peopleBefore: number; matchedBefore: number }
+/** Counts by discipline for the chosen period and the one just before it. */
+export const getGroups = (f: DashFilters) => query<Group>(
+  `WITH ${LEADS}, x AS (
+     SELECT specialty, k, at FROM o WHERE k IN ('new', 'expanding') AND ($1 = '' OR state = $1 OR new_state = $1)
+     UNION ALL SELECT specialty, CASE WHEN practice = '' THEN 'person' ELSE 'matched' END, enumerated FROM recent_clinician WHERE $1 = '' OR state = $1
+   ), y AS (SELECT specialty, k, at > d.v - $3::int AS now FROM x, (SELECT ${AS_OF} AS v) d WHERE specialty = ANY($2) AND at > d.v - 2 * $3::int AND at <= d.v)
+   SELECT specialty, (count(*) FILTER (WHERE now AND k = 'new'))::int AS fresh, (count(*) FILTER (WHERE now AND k = 'expanding'))::int AS growing,
+     (count(*) FILTER (WHERE now AND k IN ('person', 'matched')))::int AS people, (count(*) FILTER (WHERE now AND k = 'matched'))::int AS matched,
+     (count(*) FILTER (WHERE NOT now AND k = 'new'))::int AS "freshBefore", (count(*) FILTER (WHERE NOT now AND k = 'expanding'))::int AS "growingBefore",
+     (count(*) FILTER (WHERE NOT now AND k IN ('person', 'matched')))::int AS "peopleBefore", (count(*) FILTER (WHERE NOT now AND k = 'matched'))::int AS "matchedBefore"
+   FROM y GROUP BY specialty`, [f.state, fieldsOf(f.field), Number(f.days)]);
+
+export interface FeedRow {
+  type: 1 | 2; npi: string; name: string; event: "new" | "expanding" | "clinician"; detail: string; specialty: string; city: string; state: string; happened: string; size: number | null;
+  practice_npi: string | null; sure: boolean; total: number;
+}
+const SORT: Record<FeedSort, string> = {
+  date: "at", who: "nullif(name, '')", npi: "type", event: "event", city: "city", size: "size",
+  discipline: "array_position($7::text[], specialty)", clinic: "array_position($8::text[], specialty)",
+};
+const BY_NAME = [...SPECIALTIES].sort((a, b) => a.name.localeCompare(b.name)).map((s) => s.id);
+const BY_CLINIC = [...CLINICS].sort((a, b) => a.name.localeCompare(b.name)).flatMap((c) => SPECIALTIES.filter((s) => s.clinic === c.id).map((s) => s.id));
+
+/** New and expanding practices (Type 2) and newly registered clinicians (Type 1) in one list. */
+export const getFeed = (f: DashFilters) => query<FeedRow>(
+  `WITH ${LEADS}, x AS (
+     SELECT 2 AS type, npi, name, k AS event, CASE WHEN place IS NULL THEN reason ELSE 'Added ' || place END AS detail, specialty, coalesce(new_city, city) AS city, coalesce(new_state, state) AS state, at, size,
+       NULL::bigint AS practice_npi, true AS sure
+     FROM o WHERE k IN ('new', 'expanding') AND $4 <> '1' AND ($1 = '' OR state = $1 OR new_state = $1)
+     UNION ALL
+     SELECT 1, r.npi, practice, 'clinician', '', r.specialty, r.city, r.state, r.enumerated, w.clinicians, practice_npi, sure
+     FROM recent_clinician r LEFT JOIN established_owner w ON w.id = r.owner_id WHERE $4 <> '2' AND ($1 = '' OR r.state = $1) AND ($5 = 'all' OR practice <> '')
+   )
+   SELECT type, npi::text, name, event, detail, specialty, city, state, at::text AS happened, size, practice_npi::text, sure, count(*) OVER ()::int AS total
+   FROM x, (SELECT ${AS_OF} AS v) d WHERE specialty = ANY($2) AND at > d.v - $3::int AND at <= d.v AND cardinality($7::text[]) + cardinality($8::text[]) > 0
+   ORDER BY ${SORT[f.sort]} ${f.dir === "asc" ? "ASC" : "DESC"} NULLS LAST, at DESC, name, npi LIMIT ${FEED_PAGE} OFFSET $6`,
+  [f.state, fieldsOf(f.field), Number(f.days), f.npi, f.matched, (f.page - 1) * FEED_PAGE, BY_NAME, BY_CLINIC]);

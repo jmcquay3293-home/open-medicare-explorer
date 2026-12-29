@@ -197,6 +197,18 @@ CREATE TABLE IF NOT EXISTS established_owner (
 ALTER TABLE established_owner ADD COLUMN IF NOT EXISTS offices_possible integer NOT NULL DEFAULT 0;
 -- Clinicians first registered in the last 180 days: "npi date" under the owner's phone, and how many share only its address.
 ALTER TABLE established_owner ADD COLUMN IF NOT EXISTS joined text[] NOT NULL DEFAULT '{}', ADD COLUMN IF NOT EXISTS joined_possible integer NOT NULL DEFAULT 0;
+-- Clinicians whose NPI is under 180 days old. No name, street or phone: many register a home address.
+CREATE TABLE IF NOT EXISTS recent_clinician (
+  npi          bigint PRIMARY KEY,
+  specialty    text NOT NULL,
+  city         text NOT NULL,
+  state        text NOT NULL,
+  enumerated   date NOT NULL,
+  practice     text NOT NULL,                     -- the one practice with the same phone or address, or ''
+  practice_npi bigint,
+  owner_id     bigint,                            -- its row in established_owner, when it has one
+  sure         boolean NOT NULL                   -- matched by phone, not just address
+);
 -- Every extra location on the last run, to spot the next change.
 CREATE TABLE IF NOT EXISTS org_location (npi bigint PRIMARY KEY, keys text[] NOT NULL);
 

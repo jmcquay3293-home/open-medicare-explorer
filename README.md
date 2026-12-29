@@ -24,6 +24,7 @@ npm run dev        # opens at http://localhost:3000
 | --- | --- |
 | `lib/pfs/payment.ts` | The payment formula, in exact decimal arithmetic |
 | `lib/providers/` | Live NPPES and data.cms.gov lookups, and the comparison with the fee schedule |
+| `lib/dashboard/` | The home page: new practices and newly registered clinicians by discipline |
 | `lib/prospects/` | New and growing practices: reads the NPI registry and sorts registrations into lead types. Groups Medicare practices by owner for the established list |
 | `.github/workflows/npi-sync.yml` | Rebuilds that list every Tuesday. Needs the repository secret `DATABASE_URL_UNPOOLED` |
 | `lib/coding/` | Coding patterns: peer ranges, links between clinicians and groups, and the practice ranking |

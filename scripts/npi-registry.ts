@@ -18,13 +18,14 @@ import { secureUrl } from "../lib/connection";
 import { classify, linker, sizeOwner, type OwnerSize } from "../lib/prospects/classify";
 import { coveredTo, findFiles, NPPES_PAGE } from "../lib/prospects/files";
 import { professionById } from "../lib/coding/professions";
+import { matchNewcomers } from "../lib/prospects/newcomers";
 import { APP, buildOwners, RECENT_DAYS, SIZE, type Owner } from "../lib/prospects/owners";
 import { placeKey, placeReader, registryReader, type Org, type Person, type Place } from "../lib/prospects/registry";
 import { ANY_SPECIALTY } from "../lib/prospects/specialties";
 
 export const REGISTRY_DATASET = "New and growing practices (NPI registry)";
 /** Raise this when the matching rules change, so the next build works them out again. */
-export const REGISTRY_REV = 9;
+export const REGISTRY_REV = 10;
 export const SINCE = "2025-01-01";
 const log = (m: string) => console.log(`[npi] ${m}`);
 
@@ -240,6 +241,14 @@ async function storeOwners(db: Client, orgs: Map<string, Org>, people: Map<strin
       FROM unnest(${[...cols.map((c, k) => `$${k + 1}::${c[1]}[]`), ...lists.map((_, k) => `$${cols.length + k + 1}::text[]`)]}) t(${names})`,
       [...cols.map((c) => b.map(c[2])), ...lists.map((c) => b.map((o) => list(c[2](o))))]);
   }
+  const recent = [...people.values()].filter((p) => p.enumerated >= since), found = matchNewcomers(recent, orgs, owners, (npi) => (places.get(npi) ?? []).map((p) => ({ place: placeKey(p.street, p.zip), phone: p.phone })));
+  await db.query("TRUNCATE recent_clinician");
+  for (let i = 0; i < recent.length; i += 5000) {
+    const b = recent.slice(i, i + 5000), at = b.map((p) => found.get(p.npi));
+    await db.query("INSERT INTO recent_clinician SELECT * FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::date[], $6::text[], $7::bigint[], $8::bigint[], $9::boolean[])",
+      [b.map((p) => p.npi), b.map((p) => p.specialty), b.map((p) => p.city), b.map((p) => p.state), b.map((p) => p.enumerated), at.map((x) => x?.name ?? ""), at.map((x) => x?.npi ?? null), at.map((x) => x?.owner ?? null), at.map((x) => x?.sure ?? false)]);
+  }
+  log(`new clinicians since ${since}: ${recent.length}, ${[...found.values()].filter((x) => x.sure).length} matched to a practice by phone and ${[...found.values()].filter((x) => !x.sure).length} by address only`);
   const mid = owners.filter((o) => o.clinicians >= SIZE[0] && o.clinicians <= SIZE[1]);
   const tally = (l: Owner[]) => [...Map.groupBy(l, (o) => o.type)].map(([t, x]) => `${t} ${x.length}`).join(", ");
   log(`established: ${owners.length} owners from ${names.length} groups; ${mid.length} with ${SIZE.join(" to ")} clinicians (${tally(mid)}), ${owners.filter((o) => o.customer).length} possible Athelas customers`);

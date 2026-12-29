@@ -6,7 +6,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Open Medicare Explorer", template: "%s | Open Medicare Explorer" },
-  description: "Look up what Medicare pays for a CPT or HCPCS code, see the math, and compare what providers were paid.",
+  description: "New outpatient practices and clinicians from the NPI registry, how practices code Medicare claims, and what Medicare pays for each code.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -17,10 +17,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
             <Link href="/" className="font-semibold">Open Medicare Explorer</Link>
             <nav aria-label="Main" className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-              <Link href="/" className="hover:underline">Calculator</Link>
+              <Link href="/" className="hover:underline">Dashboard</Link>
+              <Link href="/prospects" className="hover:underline">Prospects</Link>
               <Link href="/providers" className="hover:underline">Providers</Link>
               <Link href="/coding" className="hover:underline">Coding patterns</Link>
-              <Link href="/prospects" className="hover:underline">Prospects</Link>
+              <Link href="/calculator" className="hover:underline">Calculator</Link>
               <Link href="/methodology" className="hover:underline">Methodology</Link>
               <a href="https://github.com/jmcquay3293-home/open-medicare-explorer" className="hover:underline">Source code</a>
             </nav>

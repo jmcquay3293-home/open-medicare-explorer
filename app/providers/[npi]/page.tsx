@@ -107,7 +107,7 @@ function BillingSection({ npi, b, all }: { npi: string; b: Billing; all: boolean
 }
 
 function ServiceLine({ r, zip }: { r: AuditRow; zip: string }) {
-  const link = `/?${new URLSearchParams({ code: r.code, pos: r.facility ? "facility" : "office", zip })}`;
+  const link = `/calculator?${new URLSearchParams({ code: r.code, pos: r.facility ? "facility" : "office", zip })}`;
   return (
     <TableRow>
       <TableCell className="max-w-64"><Link href={link} prefetch={false} className="font-medium underline">{r.code}</Link> <span className="text-muted-foreground">{r.name}</span></TableCell>

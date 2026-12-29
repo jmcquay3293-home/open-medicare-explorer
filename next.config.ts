@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Calculator links from when it was the home page.
+  redirects: async () => [{ source: "/", has: [{ type: "query", key: "code" }], destination: "/calculator", permanent: true }],
   headers: async () => [{
     source: "/(.*)",
     headers: [

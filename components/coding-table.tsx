@@ -82,7 +82,7 @@ export function GroupTable({ mix, peers, names, team }: TableProps & { team: num
 }
 
 const CodeCell = ({ code, names }: { code: string; names: Map<string, string> }) => (
-  <TableCell className="max-w-56"><Link href={`/?code=${code}`} prefetch={false} className="font-medium underline">{code}</Link> <span className="text-muted-foreground">{names.get(code)}</span></TableCell>
+  <TableCell className="max-w-56"><Link href={`/calculator?code=${code}`} prefetch={false} className="font-medium underline">{code}</Link> <span className="text-muted-foreground">{names.get(code)}</span></TableCell>
 );
 
 export function PeerNote({ rows, state, name, href, chart }: { rows: PeerRow[]; state: string; name: string; chart?: boolean; href: { state: string; us: string } | null }) {
