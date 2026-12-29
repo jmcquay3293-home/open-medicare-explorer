@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ownerQuery, readOwnerFilters } from "../lib/prospects/established-filters";
 import { buildOwners, customerName, type Group } from "../lib/prospects/owners";
-import type { Org } from "../lib/prospects/registry";
+import type { Org, Person } from "../lib/prospects/registry";
 
 const org = (npi: string, name: string, x: Partial<Org> = {}): Org => ({ npi, name, dba: "", specialty: "PT", street: `${npi} Main St`, street2: "", city: "Rochester", state: "NY", zip: "14609", phone: "", official: "", title: "", officialPhone: "", parent: "", enumerated: "2012-01-01", updated: "", ...x });
 const group = (pac: string, name: string, npis: string[], who: string, x: Partial<Group> = {}): Group => ({ pac, name, states: ["NY"], npis, clinicians: [...who].map((c) => ({ npi: c, sole: c === c.toUpperCase() })), ...x });
@@ -39,6 +39,13 @@ describe("owners", () => {
     const [o] = buildOwners([group("1", "Acme PT", ["1"], "ACDEFGcd")], new Map(orgs.map((x) => [x.npi, x])), people, () => [], () => false, (n) => (at[n] ? { place: at[n], city: "Webster", state: "NY" } : undefined));
     // Its own address and the shared one count. A lone address and a rival's do not. People who also bill elsewhere are ignored.
     expect(o).toMatchObject({ offices: 2, possible: 2, cities: ["ROCHESTER", "WEBSTER"] });
+  });
+  it("trusts a new clinician's phone number, but not an address alone", () => {
+    const p = (npi: string, x: Partial<Person>): Person => ({ npi, specialty: "PT", place: "", city: "", state: "NY", phone: "", enumerated: "2026-11-01", ...x });
+    const phone = "5855550100", orgs = [org("1", "Acme PT", { phone }), org("2", "Rival PT", { street: "8 Oak St" }), org("3", "Other PT", { street: "8 Oak St" })];
+    const list = [p("n1", { phone }), p("n2", { phone, enumerated: "2026-12-01", place: "1 MAIN ST|14609" }), p("n3", { place: "1 MAIN ST|14609" }), p("n4", { phone, specialty: "POD" }), p("n5", { place: "8 OAK ST|14609" })];
+    const made = buildOwners([group("1", "Acme PT", ["1"], "CDE"), group("2", "Rival PT", ["2"], "FGc")], new Map(orgs.map((x) => [x.npi, x])), people, () => [], () => false, () => undefined, list);
+    expect(made.map((o) => [o.name, o.joined, o.joinedPossible])).toEqual([["Acme PT", ["n2 2026-12-01", "n1 2026-11-01"], 1], ["Rival PT", [], 0]]);
   });
   it("tells hospitals and unclear clinics from practices", () => {
     const type = (name: string, specialty: string) => run([group("1", name, ["1"], "CDE")], [org("1", name, { specialty })])[0].type;

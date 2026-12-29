@@ -110,7 +110,7 @@ describe("registry files", () => {
     expect(read(line(base))).toMatchObject({ org: { name: 'JOE "THE PT" LLC', specialty: "PT", zip: "14609", phone: "5855550100", enumerated: "2025-06-05" } });
     expect(read(line({ ...base, "Healthcare Provider Primary Taxonomy Switch_1": "Y", "Healthcare Provider Primary Taxonomy Switch_2": "N" }))).toBeNull();
     expect(read(line({ ...base, "NPI Deactivation Date": "07/01/2025" }))).toBeNull();
-    expect(read(line({ ...base, "Entity Type Code": "1" }))).toEqual({ person: { npi: "1234567893", specialty: "PT", place: "1 MAIN ST|14609", city: expect.any(String), state: expect.any(String) } });
+    expect(read(line({ ...base, "Entity Type Code": "1" }))).toEqual({ person: { npi: "1234567893", specialty: "PT", place: "1 MAIN ST|14609", city: expect.any(String), state: expect.any(String), phone: expect.any(String), enumerated: expect.any(String) } });
     expect(() => read('"1","2"')).toThrow();
     expect(() => registryReader('"NPI"')).toThrow();
   });

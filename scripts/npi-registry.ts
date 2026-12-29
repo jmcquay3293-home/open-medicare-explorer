@@ -18,13 +18,13 @@ import { secureUrl } from "../lib/connection";
 import { classify, linker, sizeOwner, type OwnerSize } from "../lib/prospects/classify";
 import { coveredTo, findFiles, NPPES_PAGE } from "../lib/prospects/files";
 import { professionById } from "../lib/coding/professions";
-import { APP, buildOwners, SIZE, type Owner } from "../lib/prospects/owners";
+import { APP, buildOwners, RECENT_DAYS, SIZE, type Owner } from "../lib/prospects/owners";
 import { placeKey, placeReader, registryReader, type Org, type Person, type Place } from "../lib/prospects/registry";
 import { ANY_SPECIALTY } from "../lib/prospects/specialties";
 
 export const REGISTRY_DATASET = "New and growing practices (NPI registry)";
 /** Raise this when the matching rules change, so the next build works them out again. */
-export const REGISTRY_REV = 8;
+export const REGISTRY_REV = 9;
 export const SINCE = "2025-01-01";
 const log = (m: string) => console.log(`[npi] ${m}`);
 
@@ -206,7 +206,7 @@ async function store(db: Client, orgs: Map<string, Org>, others: Map<string, Org
       const b = rows.slice(i, i + 5000);
       await db.query(`INSERT INTO prospect_org (${cols.map((c) => c[0])}) SELECT * FROM unnest(${cols.map((c, k) => `$${k + 1}::${c[1]}[]`)})`, cols.map((c) => b.map(c[2])));
     }
-    const owners = await storeOwners(db, new Map([...orgs, ...others]), people, places, ties, (npi) => verdicts.get(npi)?.kind === "expanding");
+    const owners = await storeOwners(db, new Map([...orgs, ...others]), people, places, ties, (npi) => verdicts.get(npi)?.kind === "expanding", new Date(Date.parse(asOf) - RECENT_DAYS * 86_400_000).toISOString().slice(0, 10));
     await db.query(
       `INSERT INTO sync_metadata (dataset_name, source_version, source_url, row_count, loader_rev, last_checked_at, last_updated_at) VALUES ($1, $2, $3, $4, $5, now(), now())
        ON CONFLICT (dataset_name) DO UPDATE SET source_version = $2, source_url = $3, row_count = $4, loader_rev = $5, last_checked_at = now(), last_updated_at = now()`,
@@ -216,23 +216,23 @@ async function store(db: Client, orgs: Map<string, Org>, others: Map<string, Org
   } catch (e) { await db.query("ROLLBACK"); throw e; }
 }
 
-async function storeOwners(db: Client, orgs: Map<string, Org>, people: Map<string, Person>, places: Map<string, Place[]>, ties: { pac: string; npis: string[]; sole: boolean[] }[], growing: (npi: string) => boolean): Promise<number> {
+async function storeOwners(db: Client, orgs: Map<string, Org>, people: Map<string, Person>, places: Map<string, Place[]>, ties: { pac: string; npis: string[]; sole: boolean[] }[], growing: (npi: string) => boolean, since: string): Promise<number> {
   const { rows: names } = await db.query<{ pac: string; name: string; states: string[]; npis: string[] }>("SELECT pac_id::text AS pac, name, states, npis FROM practice");
   const { rows: billed } = await db.query<{ npi: string; specialty: string; services: number }>(
     "SELECT u.npi::text, (array_agg(c.profession ORDER BY u.s DESC))[1] AS specialty, sum(u.s::float8) AS services FROM coding_use c, unnest(c.npis, c.services) u(npi, s) GROUP BY u.npi");
   const tied = new Map(ties.map((t) => [t.pac, t.npis.map((npi, i) => ({ npi, sole: t.sole[i] }))]));
   const owners = buildOwners(names.map((g) => ({ ...g, clinicians: tied.get(g.pac) ?? [] })), orgs, new Map(billed.map((b) => [b.npi, professionById(b.specialty)?.kind === "advanced" ? { ...b, specialty: APP } : b])),
-    (npi) => (places.get(npi) ?? []).map((p) => ({ place: placeKey(p.street, p.zip), city: p.city, state: p.state })), growing, (npi) => people.get(npi));
+    (npi) => (places.get(npi) ?? []).map((p) => ({ place: placeKey(p.street, p.zip), city: p.city, state: p.state, phone: p.phone })), growing, (npi) => people.get(npi), [...people.values()].filter((p) => p.enumerated >= since));
   await db.query("TRUNCATE established_owner");
   const list = (v: string[]) => v.join("\n");
   const cols: [string, string, (o: Owner) => string | number | null][] = [
     ["id", "bigint", (o) => o.id], ["name", "text", (o) => o.name], ["dba", "text", (o) => o.dba], ["type", "text", (o) => o.type], ["specialty", "text", (o) => o.specialty],
     ["mix", "jsonb", (o) => JSON.stringify(o.mix)], ["clinicians", "integer", (o) => o.clinicians], ["placed", "integer", (o) => o.placed], ["services", "bigint", (o) => Math.round(o.services)],
-    ["offices", "integer", (o) => o.offices], ["offices_possible", "integer", (o) => o.possible], ["entities", "integer", (o) => o.entities], ["street", "text", (o) => o.street], ["city", "text", (o) => o.city], ["state", "text", (o) => o.state], ["zip", "text", (o) => o.zip],
+    ["offices", "integer", (o) => o.offices], ["offices_possible", "integer", (o) => o.possible], ["joined_possible", "integer", (o) => o.joinedPossible], ["entities", "integer", (o) => o.entities], ["street", "text", (o) => o.street], ["city", "text", (o) => o.city], ["state", "text", (o) => o.state], ["zip", "text", (o) => o.zip],
     ["phone", "text", (o) => o.phone], ["official", "text", (o) => o.official], ["title", "text", (o) => o.title], ["official_phone", "text", (o) => o.officialPhone],
     ["since", "integer", (o) => o.since], ["customer", "text", (o) => o.customer],
   ];
-  const lists: [string, string, (o: Owner) => string[]][] = [["specialties", "text", (o) => o.specialties], ["states", "text", (o) => o.states], ["cities", "text", (o) => o.cities], ["fit", "text", (o) => o.fit], ["pacs", "bigint", (o) => o.pacs]];
+  const lists: [string, string, (o: Owner) => string[]][] = [["specialties", "text", (o) => o.specialties], ["states", "text", (o) => o.states], ["cities", "text", (o) => o.cities], ["fit", "text", (o) => o.fit], ["joined", "text", (o) => o.joined], ["pacs", "bigint", (o) => o.pacs]];
   for (let i = 0; i < owners.length; i += 4000) {
     const b = owners.slice(i, i + 4000), names = [...cols.map((c) => c[0]), ...lists.map((c) => c[0])];
     // Lists of lists cannot go through unnest, so they travel as text.
@@ -244,6 +244,7 @@ async function storeOwners(db: Client, orgs: Map<string, Org>, people: Map<strin
   const tally = (l: Owner[]) => [...Map.groupBy(l, (o) => o.type)].map(([t, x]) => `${t} ${x.length}`).join(", ");
   log(`established: ${owners.length} owners from ${names.length} groups; ${mid.length} with ${SIZE.join(" to ")} clinicians (${tally(mid)}), ${owners.filter((o) => o.customer).length} possible Athelas customers`);
   log(`established: ${owners.filter((o) => o.type === "therapy" && o.offices >= 2).length} of ${owners.filter((o) => o.type === "therapy").length} therapy owners have two or more offices, ${owners.filter((o) => o.type === "therapy" && o.offices < 2 && o.possible > 0).length} more might`);
+  log(`established: ${owners.filter((o) => o.joined.length).length} owners with clinicians registered since ${since} under their phone number, ${owners.filter((o) => !o.joined.length && o.joinedPossible).length} more by address only`);
   log(`established: most joined: ${[...owners].sort((a, b) => b.entities - a.entities).slice(0, 15).map((o) => `${o.name} ${o.entities}`).join("; ")}`);
   return owners.length;
 }

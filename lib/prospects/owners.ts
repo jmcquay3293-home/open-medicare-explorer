@@ -1,6 +1,6 @@
 /** Groups practices that belong to one owner, for the established-practice list. */
 import { nameKey, HOSPITAL_NAME } from "./classify";
-import { placeKey, type Org } from "./registry";
+import { placeKey, type Org, type Person } from "./registry";
 
 export interface Group { pac: string; name: string; states: string[]; npis: string[]; clinicians: { npi: string; sole: boolean }[] }
 export interface Clinician { specialty: string; services: number }
@@ -11,7 +11,8 @@ export interface Owner {
   /** `possible`: addresses only one of its clinicians lists, or that another practice registered too. */
   offices: number; possible: number; entities: number; states: string[]; cities: string[];
   street: string; city: string; state: string; zip: string; phone: string; official: string; title: string; officialPhone: string;
-  since: number | null; growing: number; customer: string; fit: string[]; pacs: string[]; npis: string[];
+  since: number | null; /** New NPIs under this practice's own phone number, as "npi date", newest first. `joinedPossible` shares only its address. */
+  joined: string[]; joinedPossible: number; growing: number; customer: string; fit: string[]; pacs: string[]; npis: string[];
 }
 
 /** Customers Athelas names on its case-studies page, December 2026. A name match is a hint, not proof. */
@@ -67,8 +68,10 @@ class Sets {
  * Hospitals join by name only. `growing` says whether a registration was judged
  * a likely expansion.
  */
-export interface Spot { place: string; city: string; state: string }
-export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map<string, Clinician>, extra: (npi: string) => Spot[], growing: (npi: string) => boolean, worksAt: (npi: string) => Spot | undefined = () => undefined): Owner[] {
+/** How far back a clinician's first registration still counts as recent. */
+export const RECENT_DAYS = 180;
+export interface Spot { place: string; city: string; state: string; phone?: string }
+export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map<string, Clinician>, extra: (npi: string) => Spot[], growing: (npi: string) => boolean, worksAt: (npi: string) => Spot | undefined = () => undefined, recent: Person[] = []): Owner[] {
   const sets = new Sets(), byKey = new Map<string, string[]>();
   const add = (key: string, node: string) => { const l = byKey.get(key); if (l) l.push(node); else byKey.set(key, [node]); };
   const phones = new Map<string, Org[]>();
@@ -91,10 +94,12 @@ export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map
   for (const nodes of byKey.values()) for (const n of nodes) sets.join(nodes[0], n);
 
   const members = Map.groupBy(orgs.values(), (o) => sets.find(`o${o.npi}`)), owners: Owner[] = [];
-  const spotsOf = (o: Org): Spot[] => [{ place: placeKey(o.street, o.zip), city: o.city, state: o.state }, ...extra(o.npi)].filter((x) => x.place);
+  const spotsOf = (o: Org): Spot[] => [{ place: placeKey(o.street, o.zip), city: o.city, state: o.state, phone: o.phone }, ...extra(o.npi)].filter((x) => x.place);
   /** Which owner registered an address. Null when more than one did. */
-  const registrant = new Map<string, string | null>();
-  for (const [root, list] of members) for (const o of list) for (const { place } of spotsOf(o)) registrant.set(place, registrant.has(place) && registrant.get(place) !== root ? null : root);
+  const registrant = new Map<string, string | null>(), line = new Map<string, string | null>();
+  const claim = (m: Map<string, string | null>, key: string, root: string) => m.set(key, m.has(key) && m.get(key) !== root ? null : root);
+  for (const [root, list] of members) for (const o of list) for (const { place, phone } of spotsOf(o)) { claim(registrant, place, root); if (phone) claim(line, phone, root); }
+  const byPhone = Map.groupBy(recent.filter((p) => line.get(p.phone)), (p) => line.get(p.phone)!), byPlace = Map.groupBy(recent, (p) => p.place);
   for (const [root, own] of Map.groupBy(groups, (g) => sets.find(`g${g.pac}`))) {
     const who = new Map<string, boolean>();
     for (const g of own) for (const c of g.clinicians) if (people.has(c.npi)) who.set(c.npi, (who.get(c.npi) ?? false) || c.sole);
@@ -116,6 +121,10 @@ export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map
     // One clinician's address can be a home or an old job, and a competitor's address is probably an old job for two.
     const shared = [...others.values()].filter((x) => x.n >= 2 && !registrant.has(x.spot.place));
     spots.push(...shared.map((x) => x.spot));
+    // Someone new in the practice's own field. Its phone number is good evidence; its address is not, because buildings are shared.
+    const therapy = specialties.some((x) => THERAPY.has(x)), suits = (p: Person) => mix[p.specialty] > 0 || (therapy && THERAPY.has(p.specialty));
+    const joined = (byPhone.get(root) ?? []).filter(suits).sort((a, b) => b.enumerated.localeCompare(a.enumerated) || a.npi.localeCompare(b.npi)), sure = new Set(joined.map((p) => p.npi));
+    const nearby = [...new Set(spots.map((x) => x.place))].filter((x) => registrant.get(x) !== null).flatMap((x) => byPlace.get(x) ?? []).filter((p) => !sure.has(p.npi) && suits(p));
     // Clinicians also bill from other states, so those count only when no office is on file.
     const states = [...new Set(spots.length ? spots.map((x) => x.state) : own.flatMap((g) => g.states))].filter(Boolean).sort();
     const names = [face?.name || main.name, ...own.map((g) => g.name), ...orgsHere.flatMap((o) => [o.name, o.parent])].filter(Boolean).map(nameKey);
@@ -127,7 +136,7 @@ export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map
       offices: new Set(spots.map((x) => x.place)).size, possible: others.size - shared.length, entities: own.length, states, cities: [...new Set(spots.map((x) => x.city.toUpperCase()))].filter(Boolean).sort(),
       street: [face?.street, face?.street2].filter(Boolean).join(", "), city: face?.city ?? "", state: face?.state ?? main.states[0] ?? "", zip: face?.zip ?? "", phone: face?.phone ?? "",
       official: face?.official ?? "", title: face?.title ?? "", officialPhone: face?.officialPhone ?? "", since: years.length ? Number(years[0]) : null,
-      growing: orgsHere.filter((o) => growing(o.npi)).length,
+      joined: joined.map((p) => `${p.npi} ${p.enumerated}`), joinedPossible: nearby.length, growing: orgsHere.filter((o) => growing(o.npi)).length,
       customer: [...own.map((g) => g.name), ...orgsHere.flatMap((o) => [o.name, o.dba])].map((n) => customerName(n, states)).find(Boolean) ?? "",
       fit: [], pacs: bySize.map((g) => g.pac), npis: orgsHere.map((o) => o.npi),
     });
