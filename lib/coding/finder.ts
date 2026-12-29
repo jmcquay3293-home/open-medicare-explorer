@@ -1,51 +1,44 @@
-import type { NamedRow } from "./rows";
-
-export interface Link { npi: string; pac_id: string; sole: boolean; name: string; npis: string[] }
+export interface Use { npi: string; services: number; days: number }
+export interface Link { npi: string; pac_id: string; sole: boolean; name: string; npis: string[]; city: string }
+/** A biller with no group on file. */
+export interface Solo { npi: string; name: string; city: string; organization: boolean }
 export interface Found {
   kind: "practice" | "individual" | "organization";
   id: string; name: string; city: string; npis: string[];
   clinicians: number; services: number; days: number;
-  /** Clinicians with this code who also belong to other groups. Their services are not in the total. */
-  shared: number;
+  /** Linked clinicians with this code whose services could not be placed. They are not in the total. */
+  unclear: number;
 }
-export interface FinderResult { rows: Found[]; total: number; unassigned: { clinicians: number; services: number } }
+export interface FinderResult { rows: Found[]; total: number; unplaced: { clinicians: number; services: number } }
 
 /**
  * Ranks who billed one code. A clinician's services count toward a group only
- * when it was their only group all year. Services from clinicians with several
- * groups are reported apart, never guessed or split.
+ * when the link is certain enough (`sole`). The rest are reported apart, never
+ * guessed or split. Expects one use per clinician.
  */
-export function rankBillers(rows: NamedRow[], links: Link[]): FinderResult {
-  const linksOf = new Map<string, Link[]>();
-  for (const l of links) linksOf.set(l.npi, [...(linksOf.get(l.npi) ?? []), l]);
-  const found = new Map<string, Found & { npiSet: Set<string>; cities: Map<string, number> }>();
-  const open = (key: string, f: Omit<Found, "clinicians" | "services" | "days" | "shared" | "city">) => {
-    let x = found.get(key);
-    if (!x) found.set(key, (x = { ...f, city: "", clinicians: 0, services: 0, days: 0, shared: 0, npiSet: new Set(), cities: new Map() }));
+export function rankBillers(uses: Use[], links: Link[], solos: Solo[]): FinderResult {
+  const linksOf = Map.groupBy(links, (l) => l.npi), soloOf = new Map(solos.map((s) => [s.npi, s]));
+  const found = new Map<string, Found>();
+  const practice = (l: Link) => {
+    let x = found.get(l.pac_id);
+    if (!x) found.set(l.pac_id, (x = { kind: "practice", id: l.pac_id, name: l.name, city: l.city, npis: l.npis, clinicians: 0, services: 0, days: 0, unclear: 0 }));
     return x;
   };
-  const unassigned = { npis: new Set<string>(), services: 0 };
+  const out: Found[] = [], unplaced = { clinicians: 0, services: 0 };
   let total = 0;
-  const sharedSeen = new Set<string>();
-  for (const r of rows) {
-    total += r.services;
-    const mine = r.organization ? [] : linksOf.get(r.npi) ?? [];
-    if (mine.length > 1 || (mine.length === 1 && !mine[0].sole)) {
-      unassigned.npis.add(r.npi); unassigned.services += r.services;
-      for (const l of mine) {
-        const x = open(`p${l.pac_id}`, { kind: "practice", id: l.pac_id, name: l.name, npis: l.npis });
-        if (!sharedSeen.has(`${l.pac_id}|${r.npi}`)) { sharedSeen.add(`${l.pac_id}|${r.npi}`); x.shared++; }
-      }
-      continue;
+  for (const u of uses) {
+    total += u.services;
+    const mine = linksOf.get(u.npi) ?? [], solo = soloOf.get(u.npi);
+    if (mine.length === 1 && mine[0].sole) {
+      const x = practice(mine[0]);
+      x.clinicians++; x.services += u.services; x.days += u.days;
+    } else if (mine.length === 0 && solo) {
+      out.push({ kind: solo.organization ? "organization" : "individual", id: u.npi, name: solo.name, city: solo.city, npis: [u.npi], clinicians: 1, services: u.services, days: u.days, unclear: 0 });
+    } else {
+      unplaced.clinicians++; unplaced.services += u.services;
+      for (const l of mine) practice(l).unclear++;
     }
-    const x = mine.length === 1
-      ? open(`p${mine[0].pac_id}`, { kind: "practice", id: mine[0].pac_id, name: mine[0].name, npis: mine[0].npis })
-      : open(`n${r.npi}`, { kind: r.organization ? "organization" : "individual", id: r.npi, name: r.name, npis: [r.npi] });
-    x.services += r.services; x.days += r.days; x.npiSet.add(r.npi);
-    x.cities.set(r.city, (x.cities.get(r.city) ?? 0) + r.services);
   }
-  const out = [...found.values()].filter((x) => x.services > 0).map(({ npiSet, cities, ...x }): Found => ({
-    ...x, clinicians: npiSet.size, city: [...cities].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "",
-  }));
-  return { rows: out.sort((a, b) => b.services - a.services || a.name.localeCompare(b.name)), total, unassigned: { clinicians: unassigned.npis.size, services: unassigned.services } };
+  const rows = [...out, ...[...found.values()].filter((x) => x.clinicians > 0)];
+  return { rows: rows.sort((a, b) => b.services - a.services || a.name.localeCompare(b.name)), total, unplaced };
 }

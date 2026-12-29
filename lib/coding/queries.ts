@@ -1,5 +1,6 @@
 import "server-only";
 import { query } from "../db";
+import type { Link, Solo, Use } from "./finder";
 import type { PeerRow } from "./stats";
 
 /** Below this, a state's own range is too thin and the national one is used. */
@@ -32,14 +33,23 @@ export const getPractice = async (pac: string): Promise<Practice | null> =>
   (await query<Practice>("SELECT pac_id::text, name, states, npis FROM practice WHERE pac_id = $1", [pac]))[0] ?? null;
 
 export const getPracticeClinicians = (pac: string) =>
-  query<{ npi: string; sole: boolean }>("SELECT npi::text, sole FROM practice_clinician WHERE pac_id = $1 ORDER BY npi", [pac]);
+  query<{ npi: string; sole: boolean; basis: number }>("SELECT npi::text, sole, basis FROM practice_clinician WHERE pac_id = $1 ORDER BY npi", [pac]);
 
 export const getPracticesOf = (npi: string) =>
   query<Practice>("SELECT p.pac_id::text, p.name, p.states, p.npis FROM practice_clinician c JOIN practice p USING (pac_id) WHERE c.npi = $1 ORDER BY p.name", [npi]);
 
-export const getLinks = (npis: string[]) =>
-  query<{ npi: string; pac_id: string; sole: boolean; name: string; npis: string[] }>(
-    "SELECT c.npi::text, c.pac_id::text, c.sole, p.name, p.npis FROM practice_clinician c JOIN practice p USING (pac_id) WHERE c.npi = ANY($1::bigint[])", [npis]);
+/** Who billed one code in one state, with their groups. */
+export async function getCodeUse(profession: string, state: string, code: string): Promise<{ uses: Use[]; links: Link[]; solos: Solo[] }> {
+  const uses = await query<Use>(
+    `SELECT u.npi::text, u.services::float8, u.days::float8 FROM coding_use c, unnest(c.npis, c.services, c.days) u(npi, services, days)
+     WHERE c.profession = $1 AND c.state = $2 AND c.hcpcs_code = $3`, [profession, state, code]);
+  const npis = uses.map((u) => u.npi);
+  const [links, solos] = await Promise.all([
+    query<Link>("SELECT c.npi::text, c.pac_id::text, c.sole, p.name, p.npis, p.city FROM practice_clinician c JOIN practice p USING (pac_id) WHERE c.npi = ANY($1::bigint[])", [npis]),
+    query<Solo>("SELECT npi::text, name, city, organization FROM coding_solo WHERE npi = ANY($1::bigint[])", [npis]),
+  ]);
+  return { uses, links, solos };
+}
 
 export const PRACTICE_LIMIT = 50;
 export async function searchPractices(q: string): Promise<{ hits: PracticeHit[]; more: boolean }> {

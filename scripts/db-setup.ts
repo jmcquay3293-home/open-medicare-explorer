@@ -8,17 +8,18 @@
  */
 import { readFileSync } from "node:fs";
 import { Readable } from "node:stream";
+import { parse } from "csv-parse";
 import { unzipSync, strFromU8 } from "fflate";
 import { Client } from "pg";
 import { aggregatePsps, parseGpci, parseOppsCap, parseRvu, parseZip5, type GpciRow, type RvuRow } from "../lib/cms/parse";
 import { apiQuery, API_MAX_IN, API_MAX_ROWS, asRows, dataUrl, statsUrl, str, type Filters, type RawRow } from "../lib/cms/data-api";
 import { PROFESSIONS } from "../lib/coding/professions";
-import { CODING_COLUMNS, GROUP_COLUMNS, toCodingRow, toGroupRow } from "../lib/coding/rows";
-import { buildLinks, buildPeers, type GroupRow, type PeerRow } from "../lib/coding/stats";
+import { CODING_COLUMNS, GROUP_COLUMNS, toCodingRow, toGroupRow, type NamedRow } from "../lib/coding/rows";
+import { buildLinks, buildPeers, codeMix, type GroupRow, type PeerRow } from "../lib/coding/stats";
 import { secureUrl } from "../lib/connection";
 import { applyWorkFloor, calculatePayment } from "../lib/pfs/payment";
 import { isPayable } from "../lib/pfs/rules";
-import { CODING_LOADER_REV, CODING_SOURCE, ENROLLMENT_UUID, EXPECTED_FILE_CF, GROUP_SOURCE, NPPES_SOURCE, PFS_LOADER_REV, PFS_SOURCES, PROVIDER_SOURCE, PSPS_SOURCE, ZIP_LOADER_REV, ZIP_SOURCE, type PfsSource } from "../lib/cms/sources";
+import { CODING_LOADER_REV, CODING_SOURCE, ENROLLMENT_SOURCE, EXPECTED_FILE_CF, GROUP_SOURCE, NPPES_SOURCE, PFS_LOADER_REV, PFS_SOURCES, PROVIDER_SOURCE, PSPS_SOURCE, ZIP_LOADER_REV, ZIP_SOURCE, type PfsSource } from "../lib/cms/sources";
 
 const deploy = process.argv.includes("--deploy");
 const log = (m: string) => console.log(`[db] ${m}`);
@@ -236,65 +237,134 @@ async function fetchAll(uuid: string, filters: Filters, columns: readonly string
   return rows;
 }
 
-/** Works out peer ranges from every allied health billing row. The rows themselves are not stored. */
-async function loadCoding(db: Client): Promise<number> {
-  const out: [string, PeerRow][] = [];
+/** Every allied health billing row, read once and used by both jobs below. */
+let billing: Promise<Map<string, NamedRow[]>> | undefined;
+const allBilling = () => (billing ??= (async () => {
+  const out = new Map<string, NamedRow[]>();
   for (const p of PROFESSIONS) {
-    const rows = (await fetchAll(CODING_SOURCE.uuid, { contains: { Rndrng_Prvdr_Type: p.match } }, CODING_COLUMNS.filter((c) => !/Name|City/.test(c)))).map(toCodingRow);
+    const rows = (await fetchAll(CODING_SOURCE.uuid, { contains: { Rndrng_Prvdr_Type: p.match } }, CODING_COLUMNS)).map(toCodingRow);
     const keys = new Set(rows.map((r) => `${r.npi}|${r.code}|${r.facility}`));
     if (keys.size !== rows.length) throw new Error(`${p.name}: ${rows.length - keys.size} repeated rows, so some pages overlapped and others are missing`);
-    const peers = buildPeers(rows);
-    const us = peers.find((r) => r.state === "");
-    log(`${p.name}: ${rows.length} rows typed ${[...new Set(rows.map((r) => r.type))].join(" / ")}; ${us?.peers} individuals, ${new Set(rows.filter((r) => r.organization).map((r) => r.npi)).size} organizations`);
-    for (const r of peers) out.push([p.id, r]);
+    log(`${p.name}: ${rows.length} rows typed ${[...new Set(rows.map((r) => r.type))].join(" / ")}`);
+    out.set(p.id, rows);
   }
-  await db.query("TRUNCATE coding_peer");
+  return out;
+})());
+
+async function loadCoding(db: Client): Promise<number> {
+  const all = await allBilling();
+  const peers: [string, PeerRow][] = [];
+  await db.query("TRUNCATE coding_peer, coding_use");
+  for (const [id, rows] of all) {
+    for (const r of buildPeers(rows)) peers.push([id, r]);
+    for (const [state, here] of Map.groupBy(rows.filter((r) => !r.drug), (r) => r.state))
+      for (const [code, own] of Map.groupBy(here, (r) => r.code)) {
+        const people = [...Map.groupBy(own, (r) => r.npi)].map(([npi, r]) => ({ npi, use: codeMix(r).codes[0] }));
+        await db.query("INSERT INTO coding_use VALUES ($1, $2, $3, $4, $5, $6)",
+          [id, state, code, people.map((x) => x.npi), people.map((x) => x.use.services), people.map((x) => x.use.days)]);
+      }
+  }
   await insertAll(db, "coding_peer", {
     profession: "text", state: "text", hcpcs_code: "text", billers: "integer", peers: "integer", services: "bigint", total_services: "bigint",
     share_p10: "real", share_p50: "real", share_p90: "real", per_day_p10: "real", per_day_p50: "real", per_day_p90: "real",
-  }, out.map(([id, r]) => [id, r.state, r.code, r.billers, r.peers, Math.round(r.services), Math.round(r.totalServices), ...r.share, ...r.perDay]));
-  return out.length;
+  }, peers.map(([id, r]) => [id, r.state, r.code, r.billers, r.peers, Math.round(r.services), Math.round(r.totalServices), ...r.share, ...r.perDay]));
+  // Everything stored must add back up to what CMS sent.
+  const { rows: [kept] } = await db.query("SELECT sum(s)::float8 AS n FROM coding_use, unnest(services) s");
+  const sent = [...all.values()].flat().reduce((s, r) => s + (r.drug ? 0 : r.services), 0);
+  if (Math.abs(kept.n - sent) > sent * 1e-6) throw new Error(`Stored ${kept.n} services, but CMS sent ${sent}`);
+  log(`coding patterns: ${Math.round(sent)} services stored`);
+  return [...all.values()].reduce((s, r) => s + r.length, 0);
+}
+
+/** Group links from CMS's complete enrollment files, for these professions. */
+async function laterLinks(billedIn: Map<string, Set<string>>): Promise<{ npi: string; to: string }[]> {
+  const npiOf = new Map<string, string>();
+  for (const p of PROFESSIONS)
+    for (const r of await fetchAll(ENROLLMENT_SOURCE.uuid, { contains: { PROVIDER_TYPE_DESC: p.match.toUpperCase() } }, ["NPI", "ENRLMT_ID"]))
+      if (billedIn.has(str(r, "NPI"))) npiOf.set(str(r, "ENRLMT_ID"), str(r, "NPI"));
+  const body = (await download(ENROLLMENT_SOURCE.reassignments)).body!;
+  const out: { npi: string; to: string }[] = [];
+  let read = 0;
+  for await (const r of Readable.fromWeb(body as Parameters<typeof Readable.fromWeb>[0]).pipe(parse({ columns: true, bom: true, trim: true })) as AsyncIterable<Record<string, string>>) {
+    if (!r.REASGN_BNFT_ENRLMT_ID || !r.RCV_BNFT_ENRLMT_ID) throw new Error(`Reassignment file columns changed: ${Object.keys(r).join(", ")}`);
+    read++;
+    const npi = npiOf.get(r.REASGN_BNFT_ENRLMT_ID);
+    if (npi) out.push({ npi, to: r.RCV_BNFT_ENRLMT_ID });
+  }
+  log(`enrollment file: ${npiOf.size} enrollments of billing clinicians, ${out.length} of ${read} reassignments are theirs`);
+  return out;
 }
 
 async function loadGroups(db: Client): Promise<number> {
-  const keep = new Set<string>();
-  const snapshots: GroupRow[][] = GROUP_SOURCE.snapshots.map(() => []);
-  for (const p of PROFESSIONS) {
-    for (const r of await fetchAll(CODING_SOURCE.uuid, { contains: { Rndrng_Prvdr_Type: p.match } }, ["Rndrng_NPI"])) keep.add(str(r, "Rndrng_NPI"));
-    for (const [i, uuid] of GROUP_SOURCE.snapshots.entries()) {
-      const raw = await fetchAll(uuid, { contains: { "Individual Specialty Description": p.match } }, GROUP_COLUMNS);
-      for (const r of raw) { const g = toGroupRow(r); if (g) snapshots[i].push(g); }
-    }
+  const rows = [...(await allBilling()).values()].flat();
+  const billedIn = new Map<string, Set<string>>(), person = new Map<string, NamedRow>();
+  for (const r of rows) {
+    person.set(r.npi, r);
+    if (!r.organization) billedIn.set(r.npi, (billedIn.get(r.npi) ?? new Set<string>()).add(r.state));
   }
-  log(`group links: ${keep.size} billing clinicians, ${snapshots.map((s) => s.length).join(" and ")} link rows`);
-  const links = buildLinks(snapshots, keep);
+  const lists: GroupRow[][] = [];
+  for (const uuid of GROUP_SOURCE.snapshots) {
+    const list: GroupRow[] = [];
+    for (const p of PROFESSIONS)
+      for (const r of await fetchAll(uuid, { contains: { "Individual Specialty Description": p.match } }, GROUP_COLUMNS)) { const g = toGroupRow(r); if (g) list.push(g); }
+    lists.push(list);
+  }
+  const later = await laterLinks(billedIn);
 
-  const ids = [...new Set(links.practices.flatMap((p) => p.enrollmentIds))];
+  // One lookup gives every group's NPI, and the name and id of groups found only in the later file.
+  const ids = [...new Set([...lists.flat().filter((r) => billedIn.has(r.npi)).map((r) => r.enrollmentId), ...later.map((l) => l.to)])];
   const batches = Array.from({ length: Math.ceil(ids.length / API_MAX_IN) }, (_, i) => ids.slice(i * API_MAX_IN, (i + 1) * API_MAX_IN));
-  const npiOf = new Map<string, Set<string>>();
+  const enrollment = new Map<string, { pacId: string; name: string; state: string; npis: Set<string> }>();
   await inParallel(batches, 4, async (batch) => {
-    const q = apiQuery({ in: { ENRLMT_ID: batch } }, ["ENRLMT_ID", "NPI"]);
+    const q = apiQuery({ in: { ENRLMT_ID: batch } }, ["ENRLMT_ID", "NPI", "PECOS_ASCT_CNTL_ID", "ORG_NAME", "FIRST_NAME", "LAST_NAME", "STATE_CD"]);
     q.set("size", String(API_MAX_ROWS));
-    for (const r of asRows(await getJson(dataUrl(ENROLLMENT_UUID, q)))) {
+    for (const r of asRows(await getJson(dataUrl(ENROLLMENT_SOURCE.uuid, q)))) {
       const id = str(r, "ENRLMT_ID"), npi = str(r, "NPI");
-      if (/^\d{10}$/.test(npi)) npiOf.set(id, (npiOf.get(id) ?? new Set()).add(npi));
+      const e = enrollment.get(id) ?? { pacId: String(Number(str(r, "PECOS_ASCT_CNTL_ID"))), name: str(r, "ORG_NAME") || `${str(r, "FIRST_NAME")} ${str(r, "LAST_NAME")}`.trim(), state: str(r, "STATE_CD"), npis: new Set<string>() };
+      if (/^\d{10}$/.test(npi)) e.npis.add(npi);
+      enrollment.set(id, e);
     }
   });
-  const practices = links.practices.map((p) => ({ ...p, npis: [...new Set(p.enrollmentIds.flatMap((id) => [...(npiOf.get(id) ?? [])]))].sort() }));
-  const linked = new Set(links.clinicians.map((c) => c.npi)).size, sole = links.clinicians.filter((c) => c.sole).length;
-  log(`group links: ${practices.length} groups, ${practices.filter((p) => p.npis.length).length} with an NPI; ${linked} of ${keep.size} clinicians linked, ${sole} to one group only`);
-  if (sole === 0) throw new Error("No clinician has a single group, so the group files were misread");
+  const links = buildLinks(lists, later.flatMap(({ npi, to }) => {
+    const e = enrollment.get(to);
+    return e ? [{ npi, pacId: e.pacId, enrollmentId: to, name: e.name, state: e.state, total: 1 }] : [];
+  }), billedIn);
 
-  await db.query("TRUNCATE practice, practice_clinician");
+  const volume = new Map<string, number>();
+  for (const r of rows) if (!r.drug) volume.set(r.npi, (volume.get(r.npi) ?? 0) + r.services);
+  const total = [...volume.values()].reduce((a, b) => a + b, 0);
+  const describe = (label: string, npis: Set<string>) => log(`group links: ${label}: ${npis.size} clinicians, ${(100 * [...npis].reduce((s, n) => s + (volume.get(n) ?? 0), 0) / total).toFixed(1)}% of services`);
+  const npis = (f: (c: (typeof links.clinicians)[number]) => boolean) => new Set(links.clinicians.filter(f).map((c) => c.npi));
+  const linked = npis(() => true);
+  describe("one group, 2024 lists", npis((c) => c.sole && c.basis === 2024));
+  describe("one group, 2026 file", npis((c) => c.sole && c.basis === 2026));
+  describe("unclear", npis((c) => !c.sole));
+  describe("no group on file", new Set([...person.keys()].filter((n) => !linked.has(n))));
+  log(`group links: the 2026 file names the same group for ${links.check.same} of ${links.check.compared} clinicians with one certain group in 2024, so it was ${links.usedLater ? "used" : "not used"} to fill gaps`);
+  if (!links.clinicians.some((c) => c.sole)) throw new Error("No clinician has a single group, so the group files were misread");
+
+  const cities = new Map<string, Map<string, number>>();
+  for (const c of links.clinicians) {
+    const m = cities.get(c.pacId) ?? new Map<string, number>(), city = person.get(c.npi)!.city;
+    cities.set(c.pacId, m.set(city, (m.get(city) ?? 0) + (c.sole ? 1000 : 1)));
+  }
+  const practices = links.practices.map((p) => ({
+    ...p, city: [...(cities.get(p.pacId) ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "",
+    npis: [...new Set(p.enrollmentIds.flatMap((id) => [...(enrollment.get(id)?.npis ?? [])]))].sort(),
+  }));
+  log(`group links: ${practices.length} groups, ${practices.filter((p) => p.npis.length).length} with an NPI`);
+  await db.query("TRUNCATE practice, practice_clinician, coding_solo");
   // Arrays of arrays cannot go through unnest, so lists travel as text.
   for (let i = 0; i < practices.length; i += 5000) {
     const b = practices.slice(i, i + 5000);
     await db.query(
-      `INSERT INTO practice (pac_id, name, states, npis)
-       SELECT p, n, string_to_array(s, ','), string_to_array(i, ',') FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[]) t(p, n, s, i)`,
-      [b.map((p) => p.pacId), b.map((p) => p.name), b.map((p) => p.states.join(",")), b.map((p) => p.npis.join(","))]);
+      `INSERT INTO practice (pac_id, name, states, npis, city)
+       SELECT p, n, string_to_array(s, ','), string_to_array(i, ','), c FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::text[]) t(p, n, s, i, c)`,
+      [b.map((p) => p.pacId), b.map((p) => p.name), b.map((p) => p.states.join(",")), b.map((p) => p.npis.join(",")), b.map((p) => p.city)]);
   }
-  await insertAll(db, "practice_clinician", { npi: "bigint", pac_id: "bigint", sole: "boolean" }, links.clinicians.map((c) => [c.npi, c.pacId, c.sole]));
+  await insertAll(db, "practice_clinician", { npi: "bigint", pac_id: "bigint", sole: "boolean", basis: "smallint" }, links.clinicians.map((c) => [c.npi, c.pacId, c.sole, c.basis]));
+  await insertAll(db, "coding_solo", { npi: "bigint", name: "text", city: "text", organization: "boolean" },
+    [...person.values()].filter((r) => !linked.has(r.npi)).map((r) => [r.npi, r.name, r.city, r.organization]));
   return links.clinicians.length;
 }
 

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
-import { MIN_BILLERS } from "@/lib/coding/stats";
+import { MIN_AGREEMENT, MIN_BILLERS } from "@/lib/coding/stats";
 import { getSyncRows, type SyncRow } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Methodology" };
@@ -73,9 +73,12 @@ export default async function Methodology() {
         <ul className="list-disc space-y-2 pl-5">
           <li><strong>Share of services.</strong> A code&apos;s services divided by all of the clinician&apos;s services on file, drugs excluded. Timed therapy codes count one service per 15-minute unit, and other codes count one per session, so a share is not a share of time.</li>
           <li><strong>Per patient day.</strong> Services divided by patient days. One patient seen on one day is one patient day.</li>
-          <li><strong>Peer ranges.</strong> The 10th to 90th percentile of individual clinicians in the same profession who have that code on file. A code needs at least {MIN_BILLERS} such clinicians. State peers are used when a state has at least 50 clinicians, otherwise national ones. By design, about 1 in 5 clinicians falls outside the range for any code.</li>
-          <li><strong>Groups.</strong> CMS lists billing under the clinician. Groups are linked through CMS&apos;s record of who assigned their billing to whom, using the January 2024 and January 2025 files. A clinician counts toward a group only if it is the only group in both files. A group joined and left between those dates would be missed, and so would services a clinician billed on their own.</li>
-          <li><strong>Group NPIs.</strong> These come from CMS&apos;s current enrollment list, so groups that have since closed may have none.</li>
+          <li><strong>Peer ranges.</strong> The 10th to 90th percentile of individual clinicians in the same profession who have that code on file. A code needs at least {MIN_BILLERS} such clinicians. State peers are used when a state has at least 50 clinicians, otherwise national ones. By design, about 1 in 5 of them falls outside the range.</li>
+          <li><strong>Groups.</strong> CMS lists billing under the clinician. Groups are linked through CMS&apos;s January 2024 and January 2025 lists of who assigned their billing to whom. Those lists leave some links out, but they also give each clinician&apos;s total number of groups. A clinician counts toward a group only when it is the only one listed, the count agrees, and the group is enrolled in a state where the clinician bills.</li>
+          <li><strong>Filling gaps.</strong> For clinicians those lists never mention, CMS&apos;s complete April 2026 enrollment file is used, but only if it names the same group for at least {MIN_AGREEMENT * 100}% of clinicians whose 2024 group is certain. Each practice page says how many of its clinicians were counted that way.</li>
+          <li><strong>Unclear clinicians.</strong> Everyone else with a group is left out of group totals instead of being guessed at or split. Practices that share staff therefore look smaller than they are.</li>
+          <li><strong>Group comparison.</strong> A group&apos;s share is compared with all peers added together, because a range of single clinicians would not be a fair test for a team.</li>
+          <li><strong>Group NPIs.</strong> These come from the April 2026 enrollment file, so groups that closed before then may have none.</li>
           <li><strong>What is missing.</strong> Therapy billed by nursing homes, hospitals, rehabilitation agencies and home health agencies is not in this data. Neither are modifiers for individual clinicians.</li>
         </ul>
       </section>

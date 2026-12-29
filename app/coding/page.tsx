@@ -8,13 +8,10 @@ import { Input, NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { rankBillers, type FinderResult } from "@/lib/coding/finder";
-import { codeRows } from "@/lib/coding/live";
 import { professionById, PROFESSIONS, type Profession } from "@/lib/coding/professions";
-import { getDescriptions, getLinks, getPeers, searchPractices, type PracticeHit } from "@/lib/coding/queries";
+import { getCodeUse, getDescriptions, getPeers, searchPractices, type PracticeHit } from "@/lib/coding/queries";
 import type { PeerRow } from "@/lib/coding/stats";
 import { isValidNpi } from "@/lib/providers/npi";
-import { getLiveDataset } from "@/lib/queries";
-import { PROVIDER_SOURCE } from "@/lib/cms/sources";
 import { STATES } from "@/lib/states";
 
 export const metadata: Metadata = { title: "Coding patterns", description: "How therapists, audiologists and dietitians code for Medicare, compared with their peers." };
@@ -101,13 +98,11 @@ async function Finder({ profession, state, code, all }: { profession: Profession
 
   let found: FinderResult;
   try {
-    const live = await getLiveDataset(PROVIDER_SOURCE.dataset);
-    if (!live) throw new Error("no provider dataset on file");
-    const rows = await codeRows(live.uuid, profession, state, code);
-    found = rankBillers(rows, await getLinks([...new Set(rows.map((r) => r.npi))]));
+    const { uses, links, solos } = await getCodeUse(profession.id, state, code);
+    found = rankBillers(uses, links, solos);
   } catch (e) {
     console.error("finder failed", e);
-    return <Alert>Medicare&apos;s billing data is not responding. Please try again in a minute.</Alert>;
+    return <Alert>The database is not responding. Please try again in a minute.</Alert>;
   }
   if (found.total === 0) return <Alert>No {profession.name.toLowerCase()} in {state} have {code} on file for 2024. Services to 10 or fewer patients per clinician are never published.</Alert>;
   const peer = peers.find((r) => r.code === code), name = (await getDescriptions([code])).get(code);
@@ -116,11 +111,11 @@ async function Finder({ profession, state, code, all }: { profession: Profession
     <div className="space-y-3 pt-2">
       <h3 className="font-semibold">{code}{name && ` ${name}`}: {profession.name.toLowerCase()} in {state}, 2024</h3>
       <div className="max-w-3xl space-y-1 text-sm text-muted-foreground">
-        <p>{count(found.total)} services on file. {found.unassigned.clinicians > 0 && <>{pct(found.unassigned.services / found.total)} came from {count(found.unassigned.clinicians)} {found.unassigned.clinicians === 1 ? "clinician" : "clinicians"} with more than one group in the year. CMS does not say which group got what, so those are not in any total below.</>}</p>
+        <p>{count(found.total)} services on file. {found.unplaced.clinicians > 0 && <>{pct(found.unplaced.services / found.total)} came from {count(found.unplaced.clinicians)} {found.unplaced.clinicians === 1 ? "clinician" : "clinicians"} whose group is unclear, usually because they had more than one. Those services are not in any total below, so a practice that shares staff ranks lower than it should.</>}</p>
         <p>Group totals are estimates. Rank shows volume, not quality or a problem.{peer && ` The usual range per patient day in ${state} is ${peer.perDay[0].toFixed(2)} to ${peer.perDay[2].toFixed(2)}.`}</p>
       </div>
       <Table className="num min-w-[48rem]">
-        <thead><TableRow><TableHead className="text-right">Rank</TableHead><TableHead>Name</TableHead><TableHead>City</TableHead><TableHead>NPI</TableHead><TableHead className="text-right">Clinicians counted</TableHead><TableHead className="text-right">Not counted</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="pr-0 text-right">Per patient day</TableHead></TableRow></thead>
+        <thead><TableRow><TableHead className="text-right">Rank</TableHead><TableHead>Name</TableHead><TableHead>City</TableHead><TableHead>NPI</TableHead><TableHead className="text-right">Clinicians counted</TableHead><TableHead className="text-right">Unclear, not counted</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="pr-0 text-right">Per patient day</TableHead></TableRow></thead>
         <tbody>{shown.map((r, i) => (
           <TableRow key={r.kind + r.id}>
             <TableCell className="text-right">{i + 1}</TableCell>
@@ -128,12 +123,12 @@ async function Finder({ profession, state, code, all }: { profession: Profession
             <TableCell>{r.city}</TableCell>
             <TableCell>{r.npis[0] ?? "Not listed"}{r.npis.length > 1 && ` and ${r.npis.length - 1} more`}</TableCell>
             <TableCell className="text-right">{r.kind === "organization" ? "" : count(r.clinicians)}</TableCell>
-            <TableCell className="text-right">{r.shared > 0 ? count(r.shared) : ""}</TableCell>
+            <TableCell className="text-right">{r.unclear > 0 ? count(r.unclear) : ""}</TableCell>
             <TableCell className="text-right">{count(r.services)}</TableCell>
             <TableCell className="pr-0 text-right">{r.days > 0 && (r.services / r.days).toFixed(2)}</TableCell>
           </TableRow>))}</tbody>
       </Table>
-      {found.rows.length === 0 && <p className="text-sm">Every clinician with this code has more than one group, so nobody can be ranked.</p>}
+      {found.rows.length === 0 && <p className="text-sm">The group is unclear for every clinician with this code, so nobody can be ranked.</p>}
       {shown.length < found.rows.length && <p className="text-sm"><Link className="underline" prefetch={false} href={`/coding?${new URLSearchParams({ prof: profession.id, state, code, all: "1" })}`}>Show all {count(found.rows.length)}</Link></p>}
     </div>
   );

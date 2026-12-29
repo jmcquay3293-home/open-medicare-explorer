@@ -1,7 +1,6 @@
 import "server-only";
 import { apiQuery, API_MAX_IN, asRows, dataUrl, type Filters } from "../cms/data-api";
 import { PROVIDER_YEARS } from "../cms/sources";
-import type { Profession } from "./professions";
 import { CODING_COLUMNS, toCodingRow, type NamedRow } from "./rows";
 
 const PAGE = 2000; // keeps each answer small enough for the 2 MB cache limit
@@ -28,12 +27,6 @@ function verify(rows: NamedRow[], ok: (r: NamedRow) => boolean): NamedRow[] {
 
 export async function clinicianRows(uuid: string, npi: string): Promise<NamedRow[]> {
   return verify(await readAll(uuid, { equals: { Rndrng_NPI: npi } }), (r) => r.npi === npi);
-}
-
-/** Every allied health row for one code, profession and state. */
-export async function codeRows(uuid: string, p: Profession, state: string, code: string): Promise<NamedRow[]> {
-  const rows = await readAll(uuid, { equals: { HCPCS_Cd: code, Rndrng_Prvdr_State_Abrvtn: state }, contains: { Rndrng_Prvdr_Type: p.match } });
-  return verify(rows, (r) => r.code === code && r.state === state && r.type.toLowerCase().includes(p.match.toLowerCase()));
 }
 
 export async function rowsForNpis(uuid: string, npis: string[]): Promise<NamedRow[]> {

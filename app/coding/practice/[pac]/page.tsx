@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { Alert, Cautions, CodingTable, count, Missing, missingCodes, PeerNote } from "@/components/coding-table";
+import { Alert, Cautions, count, GroupTable, Missing, missingCodes, PeerNote } from "@/components/coding-table";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { PROVIDER_SOURCE } from "@/lib/cms/sources";
 import { rowsForNpis } from "@/lib/coding/live";
@@ -27,7 +27,7 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
     return down("The database");
   }
   if (!practice || !live) notFound();
-  const sole = clinicians.filter((c) => c.sole).map((c) => c.npi), shared = clinicians.length - sole.length;
+  const sole = clinicians.filter((c) => c.sole).map((c) => c.npi), unclear = clinicians.length - sole.length, later = clinicians.filter((c) => c.sole && c.basis !== 2024).length;
   let rows: NamedRow[];
   try { rows = sole.length ? await rowsForNpis(live.uuid, sole) : []; } catch (e) {
     console.error("practice billing failed", e);
@@ -44,11 +44,11 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
       <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
         <dt className="text-muted-foreground">Group NPI</dt><dd className="num">{practice.npis.length === 0 ? "Not in CMS's current enrollment list, so the group may have closed or changed since 2024" : practice.npis.map((n, i) => <span key={n}>{i > 0 && ", "}<Link className="underline" prefetch={false} href={`/providers/${n}`}>{n}</Link></span>)}</dd>
         <dt className="text-muted-foreground">Enrolled in</dt><dd>{practice.states.join(", ")}</dd>
-        <dt className="text-muted-foreground">Clinicians counted</dt><dd>{count(sole.length)} of {count(clinicians.length)} linked.{shared > 0 && ` The other ${count(shared)} also had another group in 2024, so their services could belong elsewhere and are left out.`}</dd>
+        <dt className="text-muted-foreground">Clinicians counted</dt><dd>{count(sole.length)} of {count(clinicians.length)} linked.{unclear > 0 && ` The other ${count(unclear)} had another group too, or CMS's list is incomplete, so their services are left out.`}{later > 0 && ` ${count(later)} ${later === 1 ? "is" : "are"} counted from CMS's April 2026 record because the 2024 lists do not mention them.`}</dd>
       </dl>
     </div>
   );
-  if (!pick) return <div className="space-y-6">{head}<p className="max-w-3xl">Every clinician linked to this group also had another group in 2024, so CMS&apos;s data cannot show this group&apos;s own pattern.</p></div>;
+  if (!pick) return <div className="space-y-6">{head}<p className="max-w-3xl">No clinician can be placed with this group alone, so CMS&apos;s data cannot show its own pattern.</p></div>;
 
   const mix = codeMix(pick.rows);
   const states = [...Map.groupBy(pick.rows, (r) => r.state)].map(([s, r]) => ({ s, n: new Set(r.map((x) => x.npi)).size })).sort((a, b) => b.n - a.n);
@@ -71,8 +71,7 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
         {choices.length > 1 && <p className="text-sm">Also here: {choices.filter((x) => x !== pick).map((x, i) => <span key={x.p.id}>{i > 0 && ", "}<Link className="underline" prefetch={false} href={`/coding/practice/${pac}?prof=${x.p.id}`}>{x.p.name.toLowerCase()} ({count(x.npis)})</Link></span>)}</p>}
         <p className="text-sm text-muted-foreground">{count(mix.services)} services from {count(pick.npis)} {pick.npis === 1 ? "clinician" : "clinicians"}.</p>
         <PeerNote rows={peers.rows} state={peers.state} name={pick.p.name} href={states.length === 1 && (peers.state || query.peers === "us") ? { state: url({}), us: url({ peers: "us" }) } : null} />
-        {pick.npis > 1 && <p className="text-sm text-muted-foreground">The ranges describe single clinicians. A group averages its people, so it should rarely fall outside them.</p>}
-        <CodingTable mix={mix} peers={peers.rows} names={names} group />
+        <GroupTable mix={mix} peers={peers.rows} names={names} team={pick.npis} />
         <Missing mix={mix} peers={peers.rows} names={names} />
       </section>
       <section aria-labelledby="team">

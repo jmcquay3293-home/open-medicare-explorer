@@ -45,12 +45,12 @@ export default async function ClinicianCoding({ params, searchParams }: PageProp
         {Back}
         <h1 className="mt-3 text-2xl font-semibold tracking-tight">{who.name}</h1>
         <p className="mt-1 text-muted-foreground">{who.type}, {who.city}, {who.state}. NPI <span className="num">{npi}</span>. See the {profile} for rates and payments.</p>
-        {practices.length > 0 && <p className="mt-2 text-sm">{practices.length === 1 ? "Group in 2024: " : "Groups in 2024: "}{practices.map((p, i) => <span key={p.pac_id}>{i > 0 && "; "}<Link className="underline" prefetch={false} href={`/coding/practice/${p.pac_id}`}>{p.name}</Link></span>)}</p>}
+        {practices.length > 0 && <p className="mt-2 text-sm">{practices.length === 1 ? "Group on file: " : "Groups on file: "}{practices.map((p, i) => <span key={p.pac_id}>{i > 0 && "; "}<Link className="underline" prefetch={false} href={`/coding/practice/${p.pac_id}`}>{p.name}</Link></span>)}</p>}
       </div>
       <section aria-labelledby="mix">
         <h2 id="mix" className="text-lg font-semibold">Code mix, {latest.year}</h2>
         <p className="text-sm text-muted-foreground">{count(mix.services)} services on file.</p>
-        <PeerNote rows={peers.rows} state={peers.state} name={profession.name} href={peers.state || national ? { state: `/coding/${npi}`, us: `/coding/${npi}?peers=us` } : null} />
+        <PeerNote chart rows={peers.rows} state={peers.state} name={profession.name} href={peers.state || national ? { state: `/coding/${npi}`, us: `/coding/${npi}?peers=us` } : null} />
         <CodingTable mix={mix} peers={peers.rows} names={names} />
         <Missing mix={mix} peers={peers.rows} names={names} />
       </section>

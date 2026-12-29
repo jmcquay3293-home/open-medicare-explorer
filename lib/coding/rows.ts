@@ -17,12 +17,12 @@ export function toCodingRow(r: RawRow): NamedRow {
   };
 }
 
-export const GROUP_COLUMNS = ["Group PAC ID", "Group Enrollment ID", "Group Legal Business Name", "Group State Code", "Record Type", "Individual NPI"] as const;
+export const GROUP_COLUMNS = ["Group PAC ID", "Group Enrollment ID", "Group Legal Business Name", "Group State Code", "Record Type", "Individual NPI", "Individual Total Employer Associations"] as const;
 
 /** Null for physician assistant employment records, which are not reassignments. */
 export function toGroupRow(r: RawRow): GroupRow | null {
   if (str(r, "Record Type") !== "Reassignment") return null;
   const npi = str(r, "Individual NPI"), pacId = str(r, "Group PAC ID");
   if (!/^\d{10}$/.test(npi) || !/^\d{6,12}$/.test(pacId)) return null;
-  return { npi, pacId, enrollmentId: str(r, "Group Enrollment ID"), name: str(r, "Group Legal Business Name"), state: str(r, "Group State Code") };
+  return { npi, pacId, enrollmentId: str(r, "Group Enrollment ID"), name: str(r, "Group Legal Business Name"), state: str(r, "Group State Code"), total: num(r, "Individual Total Employer Associations") };
 }

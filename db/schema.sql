@@ -91,20 +91,42 @@ CREATE TABLE IF NOT EXISTS coding_peer (
   PRIMARY KEY (profession, state, hcpcs_code)
 );
 
+-- Who billed each code, one row per profession, state and code. Position n in
+-- each list is the same clinician. This is far smaller than a row per clinician.
+CREATE TABLE IF NOT EXISTS coding_use (
+  profession text NOT NULL,
+  state      text NOT NULL,
+  hcpcs_code text NOT NULL,
+  npis       bigint[] NOT NULL,
+  services   real[] NOT NULL,
+  days       real[] NOT NULL,                     -- patient days
+  PRIMARY KEY (profession, state, hcpcs_code)
+);
+
 -- Groups that allied health clinicians assigned their billing to.
 CREATE TABLE IF NOT EXISTS practice (
   pac_id bigint PRIMARY KEY,                      -- CMS's id for the business
   name   text NOT NULL,
   states text[] NOT NULL,
-  npis   text[] NOT NULL                          -- Type 2 NPIs; empty when CMS no longer lists the enrollment
+  npis   text[] NOT NULL,                         -- Type 2 NPIs; empty when CMS no longer lists the enrollment
+  city   text NOT NULL DEFAULT ''                 -- where most of its linked clinicians bill
 );
 CREATE TABLE IF NOT EXISTS practice_clinician (
   npi    bigint NOT NULL,
   pac_id bigint NOT NULL REFERENCES practice ON DELETE CASCADE,
-  sole   boolean NOT NULL,                        -- the only group on file all year
+  sole   boolean NOT NULL,                        -- all of their billing can be counted for this group
+  basis  smallint NOT NULL DEFAULT 2024,          -- year of the record behind the link
   PRIMARY KEY (npi, pac_id)
 );
 CREATE INDEX IF NOT EXISTS practice_clinician_pac ON practice_clinician (pac_id);
+
+-- Billers with no group on file, so the practice finder can name them.
+CREATE TABLE IF NOT EXISTS coding_solo (
+  npi          bigint PRIMARY KEY,
+  name         text NOT NULL,
+  city         text NOT NULL,
+  organization boolean NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS sync_metadata (
   dataset_name    text PRIMARY KEY,
@@ -127,3 +149,5 @@ ALTER TABLE pfs_rvu
   ADD COLUMN IF NOT EXISTS qp_opps_mp_rvu numeric(9,2);
 ALTER TABLE zip_locality ADD COLUMN IF NOT EXISTS needs_plus4 boolean NOT NULL DEFAULT false;
 ALTER TABLE sync_metadata ADD COLUMN IF NOT EXISTS loader_rev integer NOT NULL DEFAULT 1;
+ALTER TABLE practice ADD COLUMN IF NOT EXISTS city text NOT NULL DEFAULT '';
+ALTER TABLE practice_clinician ADD COLUMN IF NOT EXISTS basis smallint NOT NULL DEFAULT 2024;

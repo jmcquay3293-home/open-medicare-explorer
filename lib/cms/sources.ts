@@ -97,22 +97,25 @@ export const PROVIDER_YEARS: { year: number; uuid: string }[] = [
 ];
 
 /** Raise this when the coding pattern math changes, so it is worked out again. */
-export const CODING_LOADER_REV = 1;
+export const CODING_LOADER_REV = 2;
 export const CODING_SOURCE = {
   dataset: "Allied health coding ranges",
   version: PROVIDER_SOURCE.version,
   uuid: PROVIDER_SOURCE.uuid,
   url: PROVIDER_SOURCE.url,
 };
-/** Which group each clinician assigned their billing to, at both ends of the billing year. */
+/** Which groups each clinician assigned their billing to. The two lists are from both ends of the billing year. */
 export const GROUP_SOURCE = {
   dataset: "Clinician to group links",
-  version: "January 2024 and January 2025",
+  version: "January 2024, January 2025 and April 2026",
   snapshots: ["df40e019-20dc-4a6f-96ae-8369a8c2da65", "a30bd9d4-1ad1-4bb1-b9d4-d31507095f47"],
   url: "https://data.cms.gov/provider-characteristics/medicare-provider-supplier-enrollment/revalidation-clinic-group-practice-reassignment",
 };
-/** Turns a group's enrollment ID into its NPI. CMS keeps only recent releases, so this id is the latest one. */
-export const ENROLLMENT_UUID = "2457ea29-fc82-48b0-86ec-3b0755de7515";
+/** CMS's complete Medicare enrollment list, April 1, 2026: the oldest one after 2022 that CMS still offers. */
+export const ENROLLMENT_SOURCE = {
+  uuid: "7fa94d4b-12ec-4a05-a09f-572b94147179",
+  reassignments: "https://data.cms.gov/sites/default/files/2026-04/PPEF_Reassignment_Extract_2026.04.01.csv",
+};
 
 export const NPPES_SOURCE = {
   dataset: "NPPES NPI Registry",

@@ -21,21 +21,23 @@ function Strip({ value, range, max }: { value: number; range: PeerRow["share"]; 
 
 const WORDS = { low: "Lower than usual", usual: "Usual range", high: "Higher than usual" };
 
-export function CodingTable({ mix, peers, names, group }: { mix: Mix; peers: PeerRow[]; names: Map<string, string>; group?: boolean }) {
+interface TableProps { mix: Mix; peers: PeerRow[]; names: Map<string, string> }
+
+/** One clinician against the spread of single clinicians. */
+export function CodingTable({ mix, peers, names }: TableProps) {
   const by = new Map(peers.map((p) => [p.code, p]));
   const max = Math.max(...mix.codes.map((c) => Math.max(c.share, by.get(c.code)?.share[2] ?? 0)), 0.01);
   return (
     <Table className="num mt-4 min-w-[60rem]">
       <thead><TableRow>
-        <TableHead>Code</TableHead>{group && <TableHead className="text-right">Clinicians</TableHead>}<TableHead className="text-right">Services</TableHead><TableHead className="text-right">Share of services</TableHead>
+        <TableHead>Code</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Share of services</TableHead>
         <TableHead>Against peers</TableHead><TableHead className="text-right">Peers, 10th to 90th percentile</TableHead><TableHead className="text-right">Per patient day</TableHead><TableHead className="text-right">Peers per day</TableHead><TableHead className="pr-0 text-right">Peers with this code</TableHead>
       </TableRow></thead>
       <tbody>{mix.codes.map((c) => {
         const p = by.get(c.code);
         return (
           <TableRow key={c.code}>
-            <TableCell className="max-w-56"><Link href={`/?code=${c.code}`} prefetch={false} className="font-medium underline">{c.code}</Link> <span className="text-muted-foreground">{names.get(c.code)}</span></TableCell>
-            {group && <TableCell className="text-right">{count(c.clinicians)}</TableCell>}
+            <CodeCell code={c.code} names={names} />
             <TableCell className="text-right">{count(c.services)}</TableCell>
             <TableCell className="text-right">{pct(c.share)}</TableCell>
             <TableCell>{p ? <><Strip value={c.share} range={p.share} max={max} /><span className={standing(c.share, p.share) === "usual" ? "text-muted-foreground" : "font-medium"}>{WORDS[standing(c.share, p.share)]}</span></> : <span className="text-muted-foreground">Too few peers</span>}</TableCell>
@@ -50,12 +52,44 @@ export function CodingTable({ mix, peers, names, group }: { mix: Mix; peers: Pee
   );
 }
 
-export function PeerNote({ rows, state, name, href }: { rows: PeerRow[]; state: string; name: string; href: { state: string; us: string } | null }) {
+/** A group against all peers added together. A range of single clinicians would not be a fair test for a team. */
+export function GroupTable({ mix, peers, names, team }: TableProps & { team: number }) {
+  const by = new Map(peers.map((p) => [p.code, p]));
+  return (
+    <Table className="num mt-4 min-w-[52rem]">
+      <thead><TableRow>
+        <TableHead>Code</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Share here</TableHead><TableHead className="text-right">Share for all peers</TableHead><TableHead className="text-right">Difference, points</TableHead>
+        <TableHead className="text-right">Clinicians here with this code</TableHead><TableHead className="text-right">Peers with this code</TableHead><TableHead className="pr-0 text-right">Per patient day</TableHead>
+      </TableRow></thead>
+      <tbody>{mix.codes.map((c) => {
+        const p = by.get(c.code), all = p && p.services / p.totalServices, gap = all === undefined ? null : (c.share - all) * 100;
+        return (
+          <TableRow key={c.code}>
+            <CodeCell code={c.code} names={names} />
+            <TableCell className="text-right">{count(c.services)}</TableCell>
+            <TableCell className="text-right">{pct(c.share)}</TableCell>
+            <TableCell className="text-right">{all === undefined ? <span className="text-muted-foreground">Too few peers</span> : pct(all)}</TableCell>
+            <TableCell className={`text-right ${gap !== null && Math.abs(gap) >= 5 ? "font-medium" : ""}`}>{gap === null ? "" : Math.abs(gap) < 0.05 ? "0.0" : `${gap > 0 ? "+" : "−"}${Math.abs(gap).toFixed(1)}`}</TableCell>
+            <TableCell className="text-right">{pct(c.clinicians / team)}</TableCell>
+            <TableCell className="text-right">{p && pct(p.billers / p.peers)}</TableCell>
+            <TableCell className="pr-0 text-right">{c.perDay.toFixed(2)}</TableCell>
+          </TableRow>
+        );
+      })}</tbody>
+    </Table>
+  );
+}
+
+const CodeCell = ({ code, names }: { code: string; names: Map<string, string> }) => (
+  <TableCell className="max-w-56"><Link href={`/?code=${code}`} prefetch={false} className="font-medium underline">{code}</Link> <span className="text-muted-foreground">{names.get(code)}</span></TableCell>
+);
+
+export function PeerNote({ rows, state, name, href, chart }: { rows: PeerRow[]; state: string; name: string; chart?: boolean; href: { state: string; us: string } | null }) {
   return (
     <p className="text-sm text-muted-foreground">
       Peers are the {count(rows[0]?.peers ?? 0)} {name.toLowerCase()} with individual billing on file {state ? `in ${state}` : "nationwide"}.
       {href && <> Compare with <Link className="underline" prefetch={false} href={state ? href.us : href.state}>{state ? "the whole country" : "the state"}</Link>.</>}
-      {" "}In the chart, the band is the middle 80% of peers who have the code on file, the line is their median, and the dot is this result.
+      {chart && " In the chart, the band is the middle 80% of peers who have the code on file, the line is their median, and the dot is this clinician."}
     </p>
   );
 }

@@ -87,28 +87,71 @@ export type Standing = "low" | "usual" | "high";
 export const standing = (v: number, [low, , high]: [number, number, number]): Standing =>
   v < low - 1e-6 ? "low" : v > high + 1e-6 ? "high" : "usual";
 
-export interface GroupRow { npi: string; pacId: string; enrollmentId: string; name: string; state: string }
+export interface GroupRow { npi: string; pacId: string; enrollmentId: string; name: string; state: string; total: number }
 export interface Links {
   practices: { pacId: string; name: string; states: string[]; enrollmentIds: string[] }[];
-  /** `sole`: the only group this clinician was linked to all year, so their billing can be counted there. */
-  clinicians: { npi: string; pacId: string; sole: boolean }[];
+  /**
+   * `sole`: all of this clinician's billing can be counted for this group.
+   * `basis`: the year of the record behind the link.
+   */
+  clinicians: { npi: string; pacId: string; sole: boolean; basis: 2024 | 2026 }[];
+  /** Among clinicians with one certain group in 2024 and one in the later file, how many are the same. */
+  check: { compared: number; same: number };
+  usedLater: boolean;
 }
 
-/** Combines group links from the start and the end of the year. The later file's names win. */
-export function buildLinks(snapshots: GroupRow[][], keep: Set<string>): Links {
+/** The later file fills gaps only if it agrees with known 2024 groups at least this often. */
+export const MIN_AGREEMENT = 0.9;
+
+/**
+ * Links clinicians to the groups they assigned their billing to.
+ *
+ * `lists` are CMS's group lists from both ends of the billing year. They leave
+ * some links out, but give each clinician's true number of groups, so a list is
+ * trusted only when it has that many. `later` is a complete file from after the
+ * year, used only for clinicians the lists do not mention at all.
+ */
+export function buildLinks(lists: GroupRow[][], later: GroupRow[], billedIn: Map<string, Set<string>>): Links {
   const groups = new Map<string, { name: string; states: Set<string>; enrollments: Set<string> }>();
-  const of = new Map<string, Set<string>>();
-  for (const rows of snapshots) for (const r of rows) {
-    if (!keep.has(r.npi)) continue;
-    const g = groups.get(r.pacId) ?? { name: r.name, states: new Set(), enrollments: new Set() };
-    g.name = r.name || g.name;
+  const note = (r: GroupRow, rename: boolean) => {
+    const g = groups.get(r.pacId) ?? { name: r.name, states: new Set<string>(), enrollments: new Set<string>() };
+    if (r.name && (rename || !g.name)) g.name = r.name;
     if (r.state) g.states.add(r.state);
     if (r.enrollmentId) g.enrollments.add(r.enrollmentId);
     groups.set(r.pacId, g);
-    of.set(r.npi, (of.get(r.npi) ?? new Set()).add(r.pacId));
+  };
+  const then = new Map<string, { pacs: Set<string>; complete: boolean }>();
+  for (const rows of lists)
+    for (const [npi, own] of Map.groupBy(rows.filter((r) => billedIn.has(r.npi)), (r) => r.npi)) {
+      const t = then.get(npi) ?? { pacs: new Set<string>(), complete: true };
+      for (const r of own) { t.pacs.add(r.pacId); note(r, true); }
+      if (own.length < Math.max(...own.map((r) => r.total))) t.complete = false;
+      then.set(npi, t);
+    }
+  const now = new Map<string, Set<string>>();
+  for (const r of later) if (billedIn.has(r.npi)) { note(r, false); now.set(r.npi, (now.get(r.npi) ?? new Set<string>()).add(r.pacId)); }
+
+  // A group with no enrollment in any state where the clinician bills cannot be the whole story.
+  const fits = (npi: string, pac: string) => [...billedIn.get(npi)!].some((st) => groups.get(pac)!.states.has(st));
+  const check = { compared: 0, same: 0 };
+  for (const [npi, t] of then) {
+    const n = now.get(npi), [pac] = t.pacs;
+    if (t.pacs.size !== 1 || !t.complete || !fits(npi, pac) || n?.size !== 1) continue;
+    check.compared++;
+    if (n.has(pac)) check.same++;
   }
+  const usedLater = check.compared > 0 && check.same / check.compared >= MIN_AGREEMENT;
+
+  const clinicians: Links["clinicians"] = [];
+  for (const npi of billedIn.keys()) {
+    const t = then.get(npi), pacs = t?.pacs ?? now.get(npi);
+    if (!pacs) continue;
+    for (const pacId of pacs)
+      clinicians.push({ npi, pacId, basis: t ? 2024 : 2026, sole: pacs.size === 1 && fits(npi, pacId) && (t ? t.complete : usedLater) });
+  }
+  const linked = new Set(clinicians.map((c) => c.pacId));
   return {
-    practices: [...groups].map(([pacId, g]) => ({ pacId, name: g.name, states: [...g.states].sort(), enrollmentIds: [...g.enrollments] })),
-    clinicians: [...of].flatMap(([npi, pacs]) => [...pacs].map((pacId) => ({ npi, pacId, sole: pacs.size === 1 }))),
+    practices: [...groups].filter(([id]) => linked.has(id)).map(([pacId, g]) => ({ pacId, name: g.name, states: [...g.states].sort(), enrollmentIds: [...g.enrollments] })),
+    clinicians, check, usedLater,
   };
 }
