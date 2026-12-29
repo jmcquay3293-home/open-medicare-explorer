@@ -23,7 +23,7 @@ import { ANY_SPECIALTY } from "../lib/prospects/specialties";
 
 export const REGISTRY_DATASET = "New and growing practices (NPI registry)";
 /** Raise this when the matching rules change, so the next build works them out again. */
-export const REGISTRY_REV = 5;
+export const REGISTRY_REV = 6;
 export const SINCE = "2025-01-01";
 const log = (m: string) => console.log(`[npi] ${m}`);
 

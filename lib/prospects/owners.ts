@@ -114,8 +114,8 @@ export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map
       fit: [], pacs: bySize.map((g) => g.pac), npis: orgsHere.map((o) => o.npi),
     });
   }
-  // Volume is judged against owners of the same main specialty in the target size range.
-  const half = new Map([...Map.groupBy(owners.filter((o) => o.clinicians >= SIZE[0] && o.clinicians <= SIZE[1]), (o) => o.specialty)].map(([s, l]) => [s, l.map((o) => o.services).sort((a, b) => a - b)[l.length >> 1]]));
+  // Volume is judged against owners of the same main specialty in the target size range whose billing we can mostly place.
+  const half = new Map([...Map.groupBy(owners.filter((o) => o.clinicians >= SIZE[0] && o.clinicians <= SIZE[1] && o.placed * 2 >= o.clinicians), (o) => o.specialty)].map(([s, l]) => [s, l.map((o) => o.services).sort((a, b) => a - b)[l.length >> 1]]));
   for (const o of owners) {
     if (o.offices >= 2) o.fit.push(`${o.offices} offices`);
     if (o.specialties.length >= 2) o.fit.push(`${o.specialties.length} specialties`);
