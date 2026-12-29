@@ -253,23 +253,30 @@ const allBilling = () => (billing ??= (async () => {
 
 async function loadCoding(db: Client): Promise<number> {
   const all = await allBilling();
-  const peers: [string, PeerRow][] = [];
+  const peers: [string, PeerRow][] = [], uses: string[][] = [];
   await db.query("TRUNCATE coding_peer, coding_use");
   for (const [id, rows] of all) {
     for (const r of buildPeers(rows)) peers.push([id, r]);
     for (const [state, here] of Map.groupBy(rows.filter((r) => !r.drug), (r) => r.state))
       for (const [code, own] of Map.groupBy(here, (r) => r.code)) {
         const people = [...Map.groupBy(own, (r) => r.npi)].map(([npi, r]) => ({ npi, use: codeMix(r).codes[0] }));
-        await db.query("INSERT INTO coding_use VALUES ($1, $2, $3, $4, $5, $6)",
-          [id, state, code, people.map((x) => x.npi), people.map((x) => x.use.services), people.map((x) => x.use.days)]);
+        uses.push([id, state, code, `{${people.map((x) => x.npi)}}`, `{${people.map((x) => x.use.services)}}`, `{${people.map((x) => x.use.days)}}`]);
       }
+  }
+  // Arrays of arrays cannot go through unnest, so lists travel as text.
+  for (let i = 0; i < uses.length; i += 1000) {
+    const b = uses.slice(i, i + 1000);
+    await db.query(
+      `INSERT INTO coding_use SELECT p, s, c, n::bigint[], v::real[], d::real[]
+       FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[]) t(p, s, c, n, v, d)`,
+      [0, 1, 2, 3, 4, 5].map((k) => b.map((u) => u[k])));
   }
   await insertAll(db, "coding_peer", {
     profession: "text", state: "text", hcpcs_code: "text", billers: "integer", peers: "integer", services: "bigint", total_services: "bigint",
     share_p10: "real", share_p50: "real", share_p90: "real", per_day_p10: "real", per_day_p50: "real", per_day_p90: "real",
   }, peers.map(([id, r]) => [id, r.state, r.code, r.billers, r.peers, Math.round(r.services), Math.round(r.totalServices), ...r.share, ...r.perDay]));
   // Everything stored must add back up to what CMS sent.
-  const { rows: [kept] } = await db.query("SELECT sum(s)::float8 AS n FROM coding_use, unnest(services) s");
+  const { rows: [kept] } = await db.query("SELECT sum(s::float8) AS n FROM coding_use, unnest(services) s");
   const sent = [...all.values()].flat().reduce((s, r) => s + (r.drug ? 0 : r.services), 0);
   if (Math.abs(kept.n - sent) > sent * 1e-6) throw new Error(`Stored ${kept.n} services, but CMS sent ${sent}`);
   log(`coding patterns: ${Math.round(sent)} services stored`);
@@ -354,7 +361,6 @@ async function loadGroups(db: Client): Promise<number> {
   }));
   log(`group links: ${practices.length} groups, ${practices.filter((p) => p.npis.length).length} with an NPI`);
   await db.query("TRUNCATE practice, practice_clinician, coding_solo");
-  // Arrays of arrays cannot go through unnest, so lists travel as text.
   for (let i = 0; i < practices.length; i += 5000) {
     const b = practices.slice(i, i + 5000);
     await db.query(
