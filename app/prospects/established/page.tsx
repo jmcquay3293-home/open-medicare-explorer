@@ -7,7 +7,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
-import { OWNER_SIZES, OWNER_SPECIALTIES, OWNER_TYPES, ownerQuery, readOwnerFilters, specialtyLabel } from "@/lib/prospects/established-filters";
+import { OWNER_PLACES, OWNER_SIZES, OWNER_SORTS, OWNER_SPECIALTIES, OWNER_TYPES, ownerQuery, readOwnerFilters, specialtyLabel } from "@/lib/prospects/established-filters";
 import { phone } from "@/lib/prospects/filters";
 import { getOwners, type OwnerRow } from "@/lib/prospects/owner-queries";
 import { EXPORT_MAX, PAGE_SIZE } from "@/lib/prospects/queries";
@@ -28,14 +28,16 @@ export default async function EstablishedPage({ searchParams }: PageProps<"/pros
       <ProspectTabs on="established" />
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Established practices</h1>
-        <p className="mt-1 max-w-2xl text-muted-foreground">Practices that bill Medicare, one row per owner. The ones with the most offices, specialties and billing groups come first.</p>
+        <p className="mt-1 max-w-2xl text-muted-foreground">Practices that bill Medicare, one row per owner. It opens on therapy practices with 3 or more therapists and 2 or more locations.</p>
       </div>
       <Form action="/prospects/established" key={ownerQuery(f)} className="space-y-5 rounded-md border bg-card p-4 sm:p-6">
         <input type="hidden" name="go" value="1" />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-1.5"><Label htmlFor="state">State</Label><NativeSelect id="state" name="state" defaultValue={f.state}><option value="">All states</option>{STATES.map((s) => <option key={s}>{s}</option>)}</NativeSelect></div>
           <div className="space-y-1.5"><Label htmlFor="city">City</Label><Input id="city" name="city" defaultValue={f.city} maxLength={40} autoComplete="off" /></div>
           <div className="space-y-1.5"><Label htmlFor="size">Size</Label><NativeSelect id="size" name="size" defaultValue={f.size}>{OWNER_SIZES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</NativeSelect></div>
+          <div className="space-y-1.5"><Label htmlFor="places">Locations, therapy only</Label><NativeSelect id="places" name="places" defaultValue={f.places}>{OWNER_PLACES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</NativeSelect></div>
+          <div className="space-y-1.5"><Label htmlFor="sort">Order by</Label><NativeSelect id="sort" name="sort" defaultValue={f.sort}>{OWNER_SORTS.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</NativeSelect></div>
           <div className="space-y-1.5"><Label htmlFor="q">Name</Label><Input id="q" name="q" defaultValue={f.q} maxLength={80} autoComplete="off" /></div>
         </div>
         <Boxes legend="Main specialty" name="sp" options={OWNER_SPECIALTIES} on={f.specialties} />
@@ -46,15 +48,15 @@ export default async function EstablishedPage({ searchParams }: PageProps<"/pros
       <div aria-live="polite" className="space-y-3">
         {down ? <Alert>The database is not responding. Please try again in a minute.</Alert>
           : f.specialties.length === 0 || f.types.length === 0 ? <Alert>Pick at least one specialty and one type of practice.</Alert>
-          : total === 0 ? <Alert>No practices match{f.page > 1 ? " on this page" : ""}. Try another size, city or type.</Alert> : (
+          : total === 0 ? <Alert>No practices match{f.page > 1 ? " on this page" : ""}. Try “2 or more, or possibly” under Locations, or another size, city or type.</Alert> : (
           <>
             <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
               <h2 className="text-lg font-semibold">{count(total)} {total === 1 ? "owner" : "owners"}</h2>
               <a className="text-sm underline" href={`/prospects/established/export?${ownerQuery(f)}`}>Download CSV{total > EXPORT_MAX && ` (first ${count(EXPORT_MAX)})`}</a>
             </div>
-            <p className="max-w-3xl text-sm text-muted-foreground">These signals show size and complexity, not whether a practice needs help. Check the website before you call. <Link className="underline" href="/methodology">How this list is built</Link></p>
+            <p className="max-w-3xl text-sm text-muted-foreground">Locations can still be missing, and nothing here shows whether a practice needs help. Check the website before you call. <Link className="underline" href="/methodology">How this list is built</Link></p>
             <Table className="min-w-[60rem]">
-              <thead><TableRow><TableHead>Practice</TableHead><TableHead>Signals</TableHead><TableHead>Clinicians</TableHead><TableHead>Main address</TableHead><TableHead className="pr-0">Official</TableHead></TableRow></thead>
+              <thead><TableRow><TableHead>Practice</TableHead><TableHead>Locations and signals</TableHead><TableHead>Clinicians</TableHead><TableHead>Main address</TableHead><TableHead className="pr-0">Official</TableHead></TableRow></thead>
               <tbody>{rows.map((r) => <Row key={r.id} r={r} />)}</tbody>
             </Table>
             {last > 1 && <nav aria-label="Pages" className="flex items-center gap-4 text-sm">
@@ -74,7 +76,7 @@ function Row({ r }: { r: OwnerRow }) {
     <TableRow>
       <TableCell className="max-w-64"><Link className="font-medium underline" prefetch={false} href={`/coding/practice/${r.pacs[0]}`}>{r.name}</Link>{r.dba && r.dba !== r.name && <span className="block text-muted-foreground">Also {r.dba}</span>}
         <span className="block text-muted-foreground">{OWNER_TYPES.find((t) => t.id === r.type)?.name}{r.since && `, registered ${r.since}`}</span>{r.pacs.length > 1 && <span className="block text-muted-foreground">Other groups: {r.pacs.slice(1, 6).map((id, i) => <span key={id}>{i > 0 && ", "}<Link className="num underline" prefetch={false} href={`/coding/practice/${id}`}>{i + 2}</Link></span>)}{r.pacs.length > 6 && ` and ${count(r.pacs.length - 6)} more`}</span>}{r.customer && <span className="block font-medium">May be Athelas customer {r.customer}</span>}</TableCell>
-      <TableCell className="max-w-56">{r.fit.length === 0 ? <span className="text-muted-foreground">None</span> : <ul>{r.fit.map((x) => <li key={x}>{x}</li>)}</ul>}</TableCell>
+      <TableCell className="max-w-56"><ul><li>{r.offices === 0 ? "No office on file" : `${count(r.offices)} ${r.offices === 1 ? "office" : "offices"}`}</li>{r.fit.filter((x) => !x.endsWith(" offices")).map((x) => <li key={x}>{x}</li>)}{r.offices_possible > 0 && <li className="text-muted-foreground">{count(r.offices_possible)} more possible</li>}</ul></TableCell>
       <TableCell className="num max-w-52"><span className="font-medium">{count(r.clinicians)}</span><span className="block text-muted-foreground">{r.specialties.slice(0, 4).map((s) => `${specialtyLabel(s)} ${count(r.mix[s])}`).join(", ")}</span><span className="block text-muted-foreground">{count(r.placed)} bill only here</span></TableCell>
       <TableCell className="max-w-56">{r.street}<span className="block">{[r.city, r.state].filter(Boolean).join(", ")} {r.zip}</span>{r.phone && <a className="num underline" href={`tel:${r.phone}`}>{phone(r.phone)}</a>}{r.states.length > 1 && <span className="block text-muted-foreground">{r.states.length > 6 ? `${r.states.length} states` : r.states.join(", ")}</span>}</TableCell>
       <TableCell className="max-w-48 pr-0">{r.official}{r.title && <span className="block text-muted-foreground">{r.title}</span>}{r.official_phone && r.official_phone !== r.phone && <a className="num underline" href={`tel:${r.official_phone}`}>{phone(r.official_phone)}</a>}</TableCell>

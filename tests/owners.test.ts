@@ -14,7 +14,7 @@ describe("owners", () => {
       [org("1", "Alpha PT PC", { official: "JO LEE", officialPhone: "5855550100" }), org("2", "Beta Rehab LLC", { official: "JO LEE", officialPhone: "5855550100" }), org("3", "ALPHA PT LLC")], ["3"]);
     expect(o).toHaveLength(1);
     expect(o[0]).toMatchObject({ id: "3", clinicians: 5, placed: 4, services: 400, offices: 3, entities: 2, specialty: "PT", mix: { PT: 4, OT: 1 }, type: "therapy", growing: 1, since: 2012 });
-    expect(o[0].fit).toEqual(["3 offices", "2 specialties", "2 billing groups", "High Medicare volume", "May be expanding"]);
+    expect(o[0].fit).toEqual(["3 offices", "High Medicare volume", "May be expanding"]);
   });
   it("keeps owners apart when they share only an official's name or a billing company's phone", () => {
     expect(run([group("1", "A PT", ["1"], "CDE"), group("2", "B PT", ["2"], "FGc")], [org("1", "A PT", { official: "JO LEE" }), org("2", "B PT", { official: "JO LEE" })])).toHaveLength(2);
@@ -33,6 +33,13 @@ describe("owners", () => {
   it("lists the states of its offices, not of its clinicians' other jobs", () => {
     expect(run([group("1", "A PT", ["1"], "CDE", { states: ["FL", "NY"] })], [org("1", "A PT")])[0].states).toEqual(["NY"]);
   });
+  it("adds offices its own clinicians share, and only suggests the rest", () => {
+    const at: Record<string, string> = { C: "9 ELM ST|14609", D: "9 ELM ST|14609", E: "5 HOME RD|14609", F: "2 MAIN ST|14609", G: "2 MAIN ST|14609", c: "7 OAK ST|14609", d: "7 OAK ST|14609", A: "1 MAIN ST|14609" };
+    const orgs = [org("1", "Acme PT"), org("2", "Rival PT")];
+    const [o] = buildOwners([group("1", "Acme PT", ["1"], "ACDEFGcd")], new Map(orgs.map((x) => [x.npi, x])), people, () => [], () => false, (n) => (at[n] ? { place: at[n], city: "Webster", state: "NY" } : undefined));
+    // Its own address and the shared one count. A lone address and a rival's do not. People who also bill elsewhere are ignored.
+    expect(o).toMatchObject({ offices: 2, possible: 2, cities: ["ROCHESTER", "WEBSTER"] });
+  });
   it("tells hospitals and unclear clinics from practices", () => {
     const type = (name: string, specialty: string) => run([group("1", name, ["1"], "CDE")], [org("1", name, { specialty })])[0].type;
     expect(["Mercy Hospital", "Acme PT PC", "Family First Medical Center", "Big Clinic PA", "Peak Rehab LLC"].map((n, i) => type(n, ["PT", "PT", "FM", "", ""][i]))).toEqual(["hospital", "therapy", "physician", "other", "therapy"]);
@@ -46,8 +53,8 @@ describe("owners", () => {
     expect(customerName("Revolution Physical Therapy", ["CA"])).toBe("");
   });
   it("keeps filters through a link", () => {
-    expect(readOwnerFilters({})).toMatchObject({ state: "NY", size: "5-49", types: ["therapy", "physician"], customers: false });
-    const f = readOwnerFilters({ go: "1", sp: ["GI"], type: "hospital", customers: "1", size: "50" });
+    expect(readOwnerFilters({})).toMatchObject({ state: "NY", size: "3-49", places: "2", types: ["therapy"], customers: false });
+    const f = readOwnerFilters({ go: "1", sp: ["GI"], type: "hospital", customers: "1", size: "50", places: "2?", sort: "offices" });
     const q = new URLSearchParams(ownerQuery(f));
     expect(readOwnerFilters(Object.fromEntries([...new Set(q.keys())].map((k) => [k, q.getAll(k)])))).toEqual(f);
   });

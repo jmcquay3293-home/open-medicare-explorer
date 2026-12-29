@@ -7,7 +7,7 @@ export interface Org {
   official: string; title: string; officialPhone: string; parent: string;
   enumerated: string; updated: string; // YYYY-MM-DD
 }
-export interface Person { npi: string; specialty: string; place: string }
+export interface Person { npi: string; specialty: string; place: string; city: string; state: string }
 export interface Place { npi: string; street: string; city: string; state: string; zip: string; phone: string }
 
 /** Every field is quoted, so the text between `","` marks is one field. */
@@ -49,7 +49,7 @@ export function registryReader(header: string) {
     const main = used.find(([, p]) => f[p] === "Y") ?? used[0], specialty = main ? specialtyOf(f[main[0]]) : null;
     if (!specialty && !any) return null;
     const street = clean(f[c.street]), zip = f[c.zip].slice(0, 5);
-    if (f[c.type] === "1" && specialty) return { person: { npi: f[c.npi], specialty, place: placeKey(street, zip) } };
+    if (f[c.type] === "1" && specialty) return { person: { npi: f[c.npi], specialty, place: placeKey(street, zip), city: clean(f[c.city]), state: clean(f[c.state]) } };
     if (f[c.type] !== "2") return null;
     return { org: {
       npi: f[c.npi], name: clean(f[c.name]), dba: clean(f[c.dba]), specialty: specialty ?? "", street, street2: clean(f[c.street2]), city: clean(f[c.city]), state: clean(f[c.state]), zip,

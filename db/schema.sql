@@ -183,6 +183,7 @@ CREATE TABLE IF NOT EXISTS established_owner (
   placed         integer NOT NULL,                -- of those, how many bill only there
   services       bigint NOT NULL,                 -- 2024 Medicare services of the placed clinicians
   offices        integer NOT NULL,
+  offices_possible integer NOT NULL DEFAULT 0,    -- addresses that may be offices too
   entities       integer NOT NULL,                -- separate Medicare billing groups
   states         text[] NOT NULL,
   cities         text[] NOT NULL,
@@ -193,6 +194,7 @@ CREATE TABLE IF NOT EXISTS established_owner (
   fit            text[] NOT NULL,                 -- signals met, for sorting
   pacs           bigint[] NOT NULL
 );
+ALTER TABLE established_owner ADD COLUMN IF NOT EXISTS offices_possible integer NOT NULL DEFAULT 0;
 -- Every extra location on the last run, to spot the next change.
 CREATE TABLE IF NOT EXISTS org_location (npi bigint PRIMARY KEY, keys text[] NOT NULL);
 

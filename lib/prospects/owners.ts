@@ -8,7 +8,8 @@ export type OwnerType = "therapy" | "physician" | "hospital" | "other";
 export interface Owner {
   id: string; name: string; dba: string; type: OwnerType; specialty: string; specialties: string[];
   clinicians: number; placed: number; services: number; mix: Record<string, number>;
-  offices: number; entities: number; states: string[]; cities: string[];
+  /** `possible`: addresses only one of its clinicians lists, or that another practice registered too. */
+  offices: number; possible: number; entities: number; states: string[]; cities: string[];
   street: string; city: string; state: string; zip: string; phone: string; official: string; title: string; officialPhone: string;
   since: number | null; growing: number; customer: string; fit: string[]; pacs: string[]; npis: string[];
 }
@@ -27,7 +28,7 @@ export const customerName = (name: string, states: string[]): string =>
 export const APP = "APP";
 const THERAPY = new Set(["PT", "OT", "SLP"]), CARE = new Set(["POD", "ORTHO", "FM", "CARD", "GI", "URO"]);
 /** Smaller owners are left out to save space. */
-export const MIN_CLINICIANS = 3, SIZE: [number, number] = [5, 49];
+export const MIN_CLINICIANS = 3, SIZE: [number, number] = [3, 49];
 /** More registrations than this on one phone number suggests a billing company's line, so it does not join owners. */
 const SHARED_PHONE = 10;
 
@@ -66,7 +67,8 @@ class Sets {
  * Hospitals join by name only. `growing` says whether a registration was judged
  * a likely expansion.
  */
-export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map<string, Clinician>, extra: (npi: string) => { place: string; city: string; state: string }[], growing: (npi: string) => boolean): Owner[] {
+export interface Spot { place: string; city: string; state: string }
+export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map<string, Clinician>, extra: (npi: string) => Spot[], growing: (npi: string) => boolean, worksAt: (npi: string) => Spot | undefined = () => undefined): Owner[] {
   const sets = new Sets(), byKey = new Map<string, string[]>();
   const add = (key: string, node: string) => { const l = byKey.get(key); if (l) l.push(node); else byKey.set(key, [node]); };
   const phones = new Map<string, Org[]>();
@@ -89,6 +91,10 @@ export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map
   for (const nodes of byKey.values()) for (const n of nodes) sets.join(nodes[0], n);
 
   const members = Map.groupBy(orgs.values(), (o) => sets.find(`o${o.npi}`)), owners: Owner[] = [];
+  const spotsOf = (o: Org): Spot[] => [{ place: placeKey(o.street, o.zip), city: o.city, state: o.state }, ...extra(o.npi)].filter((x) => x.place);
+  /** Which owner registered an address. Null when more than one did. */
+  const registrant = new Map<string, string | null>();
+  for (const [root, list] of members) for (const o of list) for (const { place } of spotsOf(o)) registrant.set(place, registrant.has(place) && registrant.get(place) !== root ? null : root);
   for (const [root, own] of Map.groupBy(groups, (g) => sets.find(`g${g.pac}`))) {
     const who = new Map<string, boolean>();
     for (const g of own) for (const c of g.clinicians) if (people.has(c.npi)) who.set(c.npi, (who.get(c.npi) ?? false) || c.sole);
@@ -99,7 +105,17 @@ export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map
     const specialties = Object.keys(mix).sort((a, b) => Number(a === APP) - Number(b === APP) || mix[b] - mix[a] || a.localeCompare(b)), stated = who.size - (mix[APP] ?? 0);
     const orgsHere = members.get(root) ?? [], bySize = [...own].sort((a, b) => b.clinicians.length - a.clinicians.length || (a.pac < b.pac ? -1 : 1)), main = bySize[0];
     const face = main.npis.map((n) => orgs.get(n)).find(Boolean) ?? orgsHere[0];
-    const spots = orgsHere.flatMap((o) => [{ place: placeKey(o.street, o.zip), city: o.city, state: o.state }, ...extra(o.npi)]).filter((x) => x.place);
+    const spots = orgsHere.flatMap(spotsOf), listed = new Set(spots.map((x) => x.place)), others = new Map<string, { spot: Spot; n: number }>();
+    // Practices rarely register every office, but their clinicians list where they work. Only those who bill nowhere else can speak for the practice.
+    for (const [npi, sole] of who) {
+      const spot = sole ? worksAt(npi) : undefined;
+      if (!spot?.place || listed.has(spot.place)) continue;
+      const x = others.get(spot.place);
+      if (x) x.n++; else others.set(spot.place, { spot, n: 1 });
+    }
+    // One clinician's address can be a home or an old job, and a competitor's address is probably an old job for two.
+    const shared = [...others.values()].filter((x) => x.n >= 2 && !registrant.has(x.spot.place));
+    spots.push(...shared.map((x) => x.spot));
     // Clinicians also bill from other states, so those count only when no office is on file.
     const states = [...new Set(spots.length ? spots.map((x) => x.state) : own.flatMap((g) => g.states))].filter(Boolean).sort();
     const names = [face?.name || main.name, ...own.map((g) => g.name), ...orgsHere.flatMap((o) => [o.name, o.parent])].filter(Boolean).map(nameKey);
@@ -108,7 +124,7 @@ export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map
       id: own.map((g) => g.pac).sort((a, b) => Number(a) - Number(b))[0], name: face?.name || main.name, dba: face?.dba ?? "",
       type: typeOf(names, face?.specialty ?? "", specialties.filter((x) => THERAPY.has(x)).reduce((n, x) => n + mix[x], 0) / Math.max(stated, 1)), specialty: specialties[0], specialties,
       clinicians: who.size, placed: [...who.values()].filter(Boolean).length, services, mix,
-      offices: new Set(spots.map((x) => x.place)).size, entities: own.length, states, cities: [...new Set(spots.map((x) => x.city.toUpperCase()))].filter(Boolean).sort(),
+      offices: new Set(spots.map((x) => x.place)).size, possible: others.size - shared.length, entities: own.length, states, cities: [...new Set(spots.map((x) => x.city.toUpperCase()))].filter(Boolean).sort(),
       street: [face?.street, face?.street2].filter(Boolean).join(", "), city: face?.city ?? "", state: face?.state ?? main.states[0] ?? "", zip: face?.zip ?? "", phone: face?.phone ?? "",
       official: face?.official ?? "", title: face?.title ?? "", officialPhone: face?.officialPhone ?? "", since: years.length ? Number(years[0]) : null,
       growing: orgsHere.filter((o) => growing(o.npi)).length,
@@ -119,10 +135,8 @@ export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map
   // Volume is judged against owners of the same main specialty in the target size range whose billing we can mostly place.
   const half = new Map([...Map.groupBy(owners.filter((o) => o.clinicians >= SIZE[0] && o.clinicians <= SIZE[1] && o.placed * 2 >= o.clinicians), (o) => o.specialty)].map(([s, l]) => [s, l.map((o) => o.services).sort((a, b) => a - b)[l.length >> 1]]));
   for (const o of owners) {
-    if (o.offices >= 2) o.fit.push(`${o.offices} offices`);
-    const kinds = o.specialties.filter((s) => s !== APP).length;
-    if (kinds >= 2) o.fit.push(`${kinds} specialties`);
-    if (o.entities >= 2) o.fit.push(`${o.entities} billing groups`);
+    // A physician practice can bill a great deal from one office, so offices say little about it.
+    if (o.type === "therapy" && o.offices >= 2) o.fit.push(`${o.offices} offices`);
     if (o.services > 0 && o.services >= (half.get(o.specialty) ?? Infinity)) o.fit.push("High Medicare volume");
     if (o.growing > 0) o.fit.push("May be expanding");
   }
