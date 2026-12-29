@@ -111,6 +111,14 @@ export const GROUP_SOURCE = {
   snapshots: ["df40e019-20dc-4a6f-96ae-8369a8c2da65", "a30bd9d4-1ad1-4bb1-b9d4-d31507095f47"],
   url: "https://data.cms.gov/provider-characteristics/medicare-provider-supplier-enrollment/revalidation-clinic-group-practice-reassignment",
 };
+/**
+ * The group lists nearest the start and end of each billing year, for a practice's
+ * team in that year. CMS offers none from before January 2022, and none for January 2023.
+ */
+const LISTS = { jan22: "713e0294-e793-42b5-8c63-5f5723fe7ad1", dec22: "c3ddc2e3-901c-4549-8d6b-21db3a95a998", jan24: GROUP_SOURCE.snapshots[0], jan25: GROUP_SOURCE.snapshots[1] };
+export const TEAM_YEARS: { year: number; lists: string[] }[] = [
+  { year: 2021, lists: [LISTS.jan22] }, { year: 2022, lists: [LISTS.jan22, LISTS.dec22] }, { year: 2023, lists: [LISTS.dec22, LISTS.jan24] }, { year: 2024, lists: [LISTS.jan24, LISTS.jan25] },
+];
 /** CMS's complete Medicare enrollment list, April 1, 2026: the oldest one after 2022 that CMS still offers. */
 export const ENROLLMENT_SOURCE = {
   uuid: "7fa94d4b-12ec-4a05-a09f-572b94147179",

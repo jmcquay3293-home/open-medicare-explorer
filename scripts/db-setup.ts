@@ -440,13 +440,6 @@ async function loadGroups(db: Client): Promise<number> {
   return links.clinicians.length;
 }
 
-/** One-time lookup of CMS's January group lists, for yearly teams. */
-async function listSnapshots() {
-  const all = ((await (await fetch("https://data.cms.gov/data.json", { signal: AbortSignal.timeout(120_000) })).json()) as { dataset: { title: string; distribution?: { title?: string; accessURL?: string }[] }[] }).dataset;
-  for (const d of all.filter((x) => /Clinic Group Practice Reassignment/i.test(x.title)))
-    for (const x of d.distribution ?? []) if (/202\d-(01|02|12)/.test(x.title ?? "") && x.accessURL) log(`snapshot ${x.title}: ${x.accessURL}`);
-}
-
 async function main() {
   const url = process.env.DATABASE_URL_UNPOOLED;
   if (!url) {
@@ -476,7 +469,6 @@ async function main() {
         [s.dataset, s.version, s.uuid, s.url],
       );
     log("schema is up to date");
-    if (deploy && process.env.VERCEL_ENV === "production") await listSnapshots().catch((e) => console.error("[db] snapshot list:", e instanceof Error ? e.message : e));
     if (deploy && process.env.VERCEL_ENV !== "production") return log("not a production build, so data loading was skipped");
 
     const jobs: [Parameters<typeof loadOnce>[1], () => Promise<number>][] = [

@@ -7,7 +7,7 @@ import { Alert, Cautions, count, GroupTable, Missing, missingCodes, PeerNote } f
 import { Trend } from "@/components/trend";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { PROVIDER_SOURCE } from "@/lib/cms/sources";
-import { npiYears, rowsForNpis } from "@/lib/coding/live";
+import { npiYears, rowsForNpis, teamYears, type TeamYear } from "@/lib/coding/live";
 import { advancedProfession, inText, isAdvanced, professionOf, PROFESSIONS, type Profession } from "@/lib/coding/professions";
 import { choosePeers, getDescriptions, getPractice, getPracticeClinicians } from "@/lib/coding/queries";
 import type { NamedRow } from "@/lib/coding/rows";
@@ -81,7 +81,7 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
         <Missing mix={mix} peers={peers.rows} names={names} />
       </section>
       {pick.npis > TREND_MAX ? <p className="text-sm text-muted-foreground">Yearly trends are shown for practices with up to {TREND_MAX} counted clinicians.</p>
-        : <Suspense key={pick.p.id} fallback={<p role="status" className="text-sm text-muted-foreground">Loading earlier years from Medicare…</p>}><PracticeTrend npis={team.map((t) => t.npi)} profession={pick.p} /></Suspense>}
+        : <Suspense key={`${pick.p.id}${query.trend}`} fallback={<p role="status" className="text-sm text-muted-foreground">Loading earlier years from Medicare…</p>}><PracticeTrend pac={pac} npis={team.map((t) => t.npi)} profession={pick.p} team={query.trend === "team"} url={url} /></Suspense>}
       <section aria-labelledby="team">
         <h2 id="team" className="text-lg font-semibold">Clinicians counted</h2>
         <Table className="num mt-3">
@@ -96,20 +96,33 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
   );
 }
 
-async function PracticeTrend({ npis, profession }: { npis: string[]; profession: Profession }) {
+async function PracticeTrend({ pac, npis, profession, team, url }: { pac: string; npis: string[]; profession: Profession; team: boolean; url: (extra: Record<string, string>) => string }) {
   const fits = (type: string) => (profession.kind === "advanced" ? isAdvanced(type) : professionOf(type)?.id === profession.id);
-  const all = (await npiYears(npis)).map(({ year, rows }) => ({ year, rows: rows && rows.filter((r) => fits(r.type)) }));
-  const same = sameClinicians(all);
-  if (!same) return null;
-  const years = all.filter((y) => y.year >= same.from).map(({ year, rows }) => {
-    const own = rows?.filter((r) => same.npis.has(r.npi));
-    return { year, mix: own ? codeMix(own) : null, clinicians: same.npis.size };
-  });
+  const view = (label: string, href: string, on: boolean) => <Link href={href} scroll={false} prefetch={false} aria-current={on ? "true" : undefined} className={on ? "font-medium" : "underline"}>{label}</Link>;
+  const views = <p className="my-2 flex flex-wrap gap-x-5 text-sm">{view("Same clinicians every year", url({}), !team)}{view("Actual team each year", url({ trend: "team" }), team)}</p>;
+  const none = (why: string) => <section aria-labelledby="trend"><h2 id="trend" className="text-lg font-semibold">Code mix by year</h2>{views}<p className="max-w-3xl text-sm text-muted-foreground">{why}</p></section>;
+
+  let years: { year: number; rows: NamedRow[] | null }[], note: string;
+  if (team) {
+    let found: TeamYear[] | null;
+    try { found = await teamYears(pac, TREND_MAX); } catch (e) {
+      console.error("team years failed", e);
+      return none("Medicare's group lists are not responding. Please try again in a minute.");
+    }
+    years = (found ?? []).map(({ year, rows }) => ({ year, rows: rows && rows.filter((r) => fits(r.type)) }));
+    if (years.filter((y) => y.rows?.some((r) => !r.drug)).length < 2) return none("Medicare's lists do not show enough of this practice's earlier teams to draw a trend.");
+    note = "Counts everyone whose Medicare billing all went through this practice that year, including people who have since left. Hiring and departures move these lines too. Medicare's group lists start in January 2022, so 2021 is the first year, and it rests on one list instead of two.";
+  } else {
+    const all = (await npiYears(npis)).map(({ year, rows }) => ({ year, rows: rows && rows.filter((r) => fits(r.type)) })), same = sameClinicians(all);
+    if (!same) return none("None of these clinicians billed Medicare in more than one year.");
+    years = all.filter((y) => y.year >= same.from).map(({ year, rows }) => ({ year, rows: rows && rows.filter((r) => same.npis.has(r.npi)) }));
+    note = `Follows only the ${count(same.npis.size)} of ${count(npis.length)} clinicians who billed Medicare in every year shown, so hiring and departures cannot move the lines. Some may have worked for another practice in the earlier years.`;
+  }
+  const mixes = years.map(({ year, rows }) => ({ year, mix: rows && codeMix(rows), clinicians: new Set(rows?.filter((r) => !r.drug).map((r) => r.npi)).size }));
   let names;
-  try { names = await getDescriptions([...new Set(years.flatMap((y) => y.mix?.codes.map((c) => c.code) ?? []))]); } catch (e) {
+  try { names = await getDescriptions([...new Set(mixes.flatMap((y) => y.mix?.codes.map((c) => c.code) ?? []))]); } catch (e) {
     console.error("trend names failed", e);
     names = new Map<string, string>();
   }
-  const n = same.npis.size;
-  return <Trend years={years} names={names} note={`Follows only the ${count(n)} of ${count(npis.length)} clinicians who billed Medicare in every year shown, so hiring and departures cannot move the lines. Some may have worked for another practice in the earlier years.`} />;
+  return <Trend years={mixes} names={names} note={note} views={views} />;
 }

@@ -6,7 +6,7 @@ import type { Mix } from "@/lib/coding/stats";
 const LINES = 6, ROWS = 12;
 
 /** Share of services by year. `note` says whose services, for a practice. */
-export function Trend({ years, names, note }: { years: { year: number; mix: Mix | null; clinicians: number }[]; names: Map<string, string>; note?: string }) {
+export function Trend({ years, names, note, views }: { years: { year: number; mix: Mix | null; clinicians: number }[]; names: Map<string, string>; note?: string; views?: React.ReactNode }) {
   const first = years.findIndex((y) => !y.mix || y.mix.services > 0), shown = first < 0 ? [] : years.slice(first);
   if (shown.filter((y) => y.mix && y.mix.services > 0).length < 2) return null;
   const peak = new Map<string, number>();
@@ -17,6 +17,7 @@ export function Trend({ years, names, note }: { years: { year: number; mix: Mix 
   return (
     <section aria-labelledby="trend">
       <h2 id="trend" className="text-lg font-semibold">Code mix by year</h2>
+      {views}
       <p className="max-w-3xl text-sm text-muted-foreground">
         {note && `${note} `}
         Share of all services, drugs left out. A gap means the code was not billed, or went to 10 or fewer patients{note ? " per clinician" : ""}.
@@ -29,7 +30,7 @@ export function Trend({ years, names, note }: { years: { year: number; mix: Mix 
           {series.map((s) => <TableRow key={s.code}><TableCell className="max-w-56"><span className="font-medium">{s.code}</span> <span className="text-muted-foreground">{s.name}</span></TableCell>{shown.map((y, i) => (
             <TableCell key={y.year} className={`text-right ${end(i)}`}>{!y.mix ? "No answer" : s.values[i] === null ? "–" : pct(s.values[i])}</TableCell>))}</TableRow>)}
           <TableRow><TableCell className="text-muted-foreground">All services</TableCell>{shown.map((y, i) => <TableCell key={y.year} className={`text-right text-muted-foreground ${end(i)}`}>{y.mix ? count(y.mix.services) : "No answer"}</TableCell>)}</TableRow>
-          {note && <TableRow><TableCell className="text-muted-foreground">Clinicians with billing</TableCell>{shown.map((y, i) => <TableCell key={y.year} className={`text-right text-muted-foreground ${end(i)}`}>{y.mix ? count(y.clinicians) : "No answer"}</TableCell>)}</TableRow>}
+          {note && <TableRow><TableCell className="text-muted-foreground">Clinicians counted</TableCell>{shown.map((y, i) => <TableCell key={y.year} className={`text-right text-muted-foreground ${end(i)}`}>{y.mix ? count(y.clinicians) : "No answer"}</TableCell>)}</TableRow>}
         </tbody>
       </Table>
     </section>
