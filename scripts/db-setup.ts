@@ -273,6 +273,12 @@ const allBilling = () => (billing ??= (async () => {
   return out;
 })());
 
+async function sumCoding(db: Client) {
+  await db.query("TRUNCATE coding_total");
+  await db.query(`INSERT INTO coding_total SELECT profession, state, array_agg(npi ORDER BY npi), array_agg(t ORDER BY npi) FROM (
+    SELECT c.profession, c.state, u.npi, sum(u.s::float8)::real AS t FROM coding_use c, unnest(c.npis, c.services) u(npi, s) GROUP BY 1, 2, 3) x GROUP BY 1, 2`);
+}
+
 async function loadCoding(db: Client): Promise<number> {
   const { uses, peers, services, rows } = await allBilling();
   await db.query("TRUNCATE coding_peer, coding_use");
@@ -291,6 +297,7 @@ async function loadCoding(db: Client): Promise<number> {
   // Everything stored must add back up to what CMS sent.
   const { rows: [kept] } = await db.query("SELECT sum(s::float8) AS n FROM coding_use, unnest(services) s");
   if (Math.abs(kept.n - services) > services * 1e-6) throw new Error(`Stored ${kept.n} services, but CMS sent ${services}`);
+  await sumCoding(db);
   log(`coding patterns: ${Math.round(services)} services stored`);
   return rows;
 }
@@ -429,6 +436,8 @@ async function main() {
         console.error(`[db] FAILED ${source.dataset}:`, e instanceof Error ? e.message : e);
       }
     }
+    // Databases filled before this table existed get it from the rows they already have.
+    if ((await db.query("SELECT 1 FROM coding_total LIMIT 1")).rowCount === 0) await sumCoding(db);
     // The weekly job keeps the registry fresh. A build loads it only the first time, or when the rules change.
     registry = (await db.query("SELECT 1 FROM sync_metadata WHERE dataset_name = $1 AND loader_rev = $2", [REGISTRY_DATASET, REGISTRY_REV])).rowCount === 0;
     const { rows } = await db.query("SELECT pg_size_pretty(pg_database_size(current_database())) AS size");

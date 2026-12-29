@@ -1,6 +1,7 @@
 import "server-only";
 import { query } from "../db";
-import type { Link, Solo, Use } from "./finder";
+import { PROFESSIONS } from "./professions";
+import { SHARES, TEAMS, type CodeSearch } from "./search";
 import type { PeerRow } from "./stats";
 
 /** Below this, a state's own range is too thin and the national one is used. */
@@ -38,17 +39,58 @@ export const getPracticeClinicians = (pac: string) =>
 export const getPracticesOf = (npi: string) =>
   query<Practice>("SELECT p.pac_id::text, p.name, p.states, p.npis FROM practice_clinician c JOIN practice p USING (pac_id) WHERE c.npi = $1 ORDER BY p.name", [npi]);
 
-/** Who billed one code in one state, with their groups. */
-export async function getCodeUse(profession: string, state: string, code: string): Promise<{ uses: Use[]; links: Link[]; solos: Solo[] }> {
-  const uses = await query<Use>(
-    `SELECT u.npi::text, u.services::float8, u.days::float8 FROM coding_use c, unnest(c.npis, c.services, c.days) u(npi, services, days)
-     WHERE c.profession = $1 AND c.state = $2 AND c.hcpcs_code = $3`, [profession, state, code]);
-  const npis = uses.map((u) => u.npi);
-  const [links, solos] = await Promise.all([
-    query<Link>("SELECT c.npi::text, c.pac_id::text, c.sole, p.name, p.npis, p.city FROM practice_clinician c JOIN practice p USING (pac_id) WHERE c.npi = ANY($1::bigint[])", [npis]),
-    query<Solo>("SELECT npi::text, name, city, organization FROM coding_solo WHERE npi = ANY($1::bigint[])", [npis]),
-  ]);
-  return { uses, links, solos };
+export interface Biller {
+  kind: "practice" | "individual" | "organization"; id: string; name: string; city: string; states: string[]; npis: string[];
+  /** Clinicians counted for the practice, and how many of them have a chosen code on file. */
+  team: number; clinicians: number;
+  services: number; days: number;
+  /** The chosen codes' part of all services counted for the practice, drugs left out. */
+  share: number;
+  /** Linked clinicians with a chosen code whose services could not be placed. They are not in `services`. */
+  unclear: number;
+  /** The total if every one of those services were this group's: the high end of its range. */
+  most: number;
+  found: number;
+}
+export interface CodeTotals { clinicians: number; services: number; unplacedClinicians: number; unplacedServices: number }
+export const BILLER_PAGE = 50;
+const ORDER: Record<string, string> = { most: "s DESC, most DESC", least: "s, t DESC", high: "s / t DESC, s DESC", low: "s / t, s DESC" };
+
+const USES = `uses AS MATERIALIZED (
+  SELECT u.npi, sum(u.s::float8) AS s, sum(u.d::float8) AS d, bit_or(1 << (array_position($1::text[], c.hcpcs_code) - 1)) AS bits
+  FROM coding_use c, unnest(c.npis, c.services, c.days) u(npi, s, d)
+  WHERE c.hcpcs_code = ANY($1) AND c.profession = ANY($2) AND ($3 = '' OR c.state = $3) GROUP BY u.npi)`;
+const scope = (f: CodeSearch) => [f.codes, f.profession ? [f.profession.id] : PROFESSIONS.map((p) => p.id), f.state];
+
+export const getCodeTotals = async (f: CodeSearch): Promise<CodeTotals> =>
+  (await query<CodeTotals>(
+    `WITH ${USES}, placed AS (SELECT u.s, EXISTS (SELECT 1 FROM practice_clinician l WHERE l.npi = u.npi AND l.sole) OR EXISTS (SELECT 1 FROM coding_solo o WHERE o.npi = u.npi) AS ok FROM uses u)
+     SELECT count(*)::int AS clinicians, coalesce(sum(s), 0) AS services, (count(*) FILTER (WHERE NOT ok))::int AS "unplacedClinicians", coalesce(sum(s) FILTER (WHERE NOT ok), 0) AS "unplacedServices" FROM placed`, scope(f)))[0];
+
+/**
+ * Ranks who billed the chosen codes. A clinician's services count toward a group
+ * only when the link is certain enough (`sole`). The rest are reported apart,
+ * never guessed or split, and a practice needs at least one certain clinician.
+ */
+export function rankBillers(f: CodeSearch): Promise<Biller[]> {
+  const share = SHARES.find((x) => x.id === f.share)!, team = TEAMS.find((x) => x.id === f.team)!;
+  return query<Biller>(
+    `WITH ${USES}, totals AS MATERIALIZED (
+       SELECT u.npi, sum(u.t::float8) AS t FROM coding_total c, unnest(c.npis, c.services) u(npi, t) WHERE c.profession = ANY($2) AND ($3 = '' OR c.state = $3) GROUP BY u.npi),
+     grp AS (
+       SELECT l.pac_id, count(*)::int AS team, count(u.s)::int AS clinicians, sum(u.s) AS s, sum(u.d) AS d, bit_or(u.bits) AS bits, sum(t.t) AS t
+       FROM totals t JOIN practice_clinician l ON l.npi = t.npi AND l.sole LEFT JOIN uses u ON u.npi = t.npi GROUP BY l.pac_id HAVING count(u.s) > 0),
+     loose AS (SELECT l.pac_id, count(*)::int AS n, sum(u.s) AS s FROM uses u JOIN practice_clinician l ON l.npi = u.npi AND NOT l.sole GROUP BY l.pac_id),
+     ranked AS (
+       SELECT true AS practice, g.pac_id AS id, g.team, g.clinicians, g.s, g.d, g.bits, g.t, coalesce(x.n, 0) AS unclear, g.s + coalesce(x.s, 0) AS most FROM grp g LEFT JOIN loose x USING (pac_id)
+       UNION ALL SELECT false, u.npi, 1, 1, u.s, u.d, u.bits, t.t, 0, u.s FROM uses u JOIN coding_solo o USING (npi) JOIN totals t USING (npi)),
+     page AS (
+       SELECT *, count(*) OVER ()::int AS found, row_number() OVER (ORDER BY ${ORDER[f.sort]}, id) AS place FROM ranked
+       WHERE ($4 OR bits = $5) AND s >= t * $6::float8 AND team BETWEEN $7 AND $8 ORDER BY place LIMIT ${BILLER_PAGE} OFFSET $9)
+     SELECT CASE WHEN r.practice THEN 'practice' WHEN o.organization THEN 'organization' ELSE 'individual' END AS kind, r.id::text, coalesce(p.name, o.name) AS name, coalesce(p.city, o.city) AS city,
+       coalesce(p.states, '{}') AS states, coalesce(p.npis, ARRAY[r.id::text]) AS npis, r.team, r.clinicians, r.s AS services, r.d AS days, r.s / r.t AS share, r.unclear, r.most, r.found
+     FROM page r LEFT JOIN practice p ON r.practice AND p.pac_id = r.id LEFT JOIN coding_solo o ON NOT r.practice AND o.npi = r.id ORDER BY r.place`,
+    [...scope(f), f.match === "any", (1 << f.codes.length) - 1, share.min, team.min, team.max, (f.page - 1) * BILLER_PAGE]);
 }
 
 export const PRACTICE_LIMIT = 50;

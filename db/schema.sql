@@ -103,6 +103,15 @@ CREATE TABLE IF NOT EXISTS coding_use (
   PRIMARY KEY (profession, state, hcpcs_code)
 );
 
+-- Each clinician's services for all codes together, laid out the same way.
+CREATE TABLE IF NOT EXISTS coding_total (
+  profession text NOT NULL,
+  state      text NOT NULL,
+  npis       bigint[] NOT NULL,
+  services   real[] NOT NULL,
+  PRIMARY KEY (profession, state)
+);
+
 -- Groups that allied health clinicians assigned their billing to.
 CREATE TABLE IF NOT EXISTS practice (
   pac_id bigint PRIMARY KEY,                      -- CMS's id for the business

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { apiQuery } from "../lib/cms/data-api";
-import { rankBillers } from "../lib/coding/finder";
+import { codeSearchUrl, readCodeSearch } from "../lib/coding/search";
 import { professionOf } from "../lib/coding/professions";
 import { toCodingRow, toGroupRow, type NamedRow } from "../lib/coding/rows";
 import { buildLinks, buildPeers, codeMix, percentile, standing, type CodingRow } from "../lib/coding/stats";
@@ -72,16 +72,15 @@ describe("group links", () => {
     expect(bad.usedLater).toBe(false);
     expect(placed(bad).at(0)).toEqual(["x", "B", false, 2026]);
   });
-  it("ranks without guessing where unclear services went", () => {
-    const link = (npi: string, pac_id: string, sole: boolean) => ({ npi, pac_id, sole, name: `G${pac_id}`, npis: [], city: "" });
-    const use = (npi: string, services: number) => ({ npi, services, days: services / 2 });
-    const r = rankBillers([use("1", 110), use("2", 500), use("3", 40), use("4", 70), use("5", 9)],
-      [link("1", "A", true), link("2", "A", false), link("2", "B", false), link("5", "C", false)],
-      [{ npi: "3", name: "S", city: "", organization: false }, { npi: "4", name: "O", city: "", organization: true }]);
-    expect(r.rows.map((x) => [x.kind, x.id, x.services, x.clinicians, x.unclear, x.most])).toEqual([
-      ["practice", "A", 110, 1, 1, 610], ["organization", "4", 70, 1, 0, 70], ["individual", "3", 40, 1, 0, 40], ["practice", "B", 0, 0, 1, 500], ["practice", "C", 0, 0, 1, 9]]);
-    expect(r.unplaced).toEqual({ clinicians: 2, services: 509 });
-    expect(r.rows.reduce((s, x) => s + x.services, 0) + r.unplaced.services).toBe(r.total);
+});
+
+describe("code search", () => {
+  it("reads several codes, sets aside what is not one, and keeps every choice through a link", () => {
+    expect(readCodeSearch({ code: "97110, 97140;97110 abc" })).toMatchObject({ codes: ["97110", "97140"], bad: ["ABC"], profession: null });
+    expect(readCodeSearch({ code: "99211 99212 99213 99214 99215 99203 99204" })).toMatchObject({ bad: ["99204"] });
+    expect(readCodeSearch({ prof: "nope", sort: "x", page: "-1" })).toMatchObject({ profession: null, sort: "most", page: 1 });
+    const s = readCodeSearch({ prof: "ORTHO", code: "20610 J3301", state: "NY", match: "any", share: "only", team: "5-49", sort: "low", page: "3" });
+    expect(readCodeSearch(Object.fromEntries(new URLSearchParams(codeSearchUrl(s, { page: 3 }).split("?")[1])))).toEqual(s);
   });
 });
 

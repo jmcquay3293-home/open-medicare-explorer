@@ -7,25 +7,22 @@ import { SubmitButton } from "@/components/submit-button";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
-import { rankBillers, type FinderResult } from "@/lib/coding/finder";
-import { professionById, PROFESSIONS, type Profession } from "@/lib/coding/professions";
-import { getCodeUse, getDescriptions, getPeers, searchPractices, type PracticeHit } from "@/lib/coding/queries";
+import { PROFESSIONS, type Profession } from "@/lib/coding/professions";
+import { BILLER_PAGE, getCodeTotals, getDescriptions, getPeers, rankBillers, searchPractices, type Biller, type CodeTotals, type PracticeHit } from "@/lib/coding/queries";
+import { codeSearchUrl, MATCHES, MAX_CODES, readCodeSearch, SHARES, SORTS, TEAMS, type CodeSearch } from "@/lib/coding/search";
 import type { PeerRow } from "@/lib/coding/stats";
 import { isValidNpi } from "@/lib/providers/npi";
 import { STATES } from "@/lib/states";
 
 export const metadata: Metadata = { title: "Coding patterns", description: "How therapists and outpatient physicians code for Medicare, compared with their peers." };
 
-const FIRST = 50;
 const KINDS = [{ id: "therapy", name: "Therapy and allied health" }, { id: "physician", name: "Physicians" }, { id: "facility", name: "Facilities" }] as const;
 
 export default async function CodingPage({ searchParams }: PageProps<"/coding">) {
   const p = await searchParams;
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v ?? "").trim();
   const q = one(p.q).slice(0, 100), digits = q.replace(/[\s-]/g, "");
-  const profession = professionById(one(p.prof)) ?? PROFESSIONS[1];
-  const state = STATES.includes(one(p.state)) ? one(p.state) : "";
-  const code = one(p.code).toUpperCase().slice(0, 10);
+  const search = readCodeSearch(p);
 
   return (
     <div className="space-y-10">
@@ -45,18 +42,30 @@ export default async function CodingPage({ searchParams }: PageProps<"/coding">)
       </section>
 
       <section aria-labelledby="find" className="space-y-3">
-        <h2 id="find" className="text-lg font-semibold">Find who bills a code</h2>
-        <Form action="/coding" key={`${profession.id}${state}${code}`} className="grid items-end gap-4 rounded-md border bg-card p-4 sm:grid-cols-[1fr_10rem_10rem_auto] sm:p-6">
-          <div className="space-y-1.5"><Label htmlFor="prof">Specialty</Label><NativeSelect id="prof" name="prof" defaultValue={profession.id}>{KINDS.map((k) => <optgroup key={k.id} label={k.name}>{PROFESSIONS.filter((x) => x.kind === k.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>)}</NativeSelect></div>
-          <div className="space-y-1.5"><Label htmlFor="state">State</Label><NativeSelect id="state" name="state" defaultValue={state}><option value="">Whole country</option>{STATES.map((s) => <option key={s}>{s}</option>)}</NativeSelect></div>
-          <div className="space-y-1.5"><Label htmlFor="code">Code</Label><Input id="code" name="code" defaultValue={code} placeholder={profession.sample} maxLength={5} autoComplete="off" /></div>
+        <h2 id="find" className="text-lg font-semibold">Find practices by code</h2>
+        <Form action="/coding" key={codeSearchUrl(search)} className="space-y-4 rounded-md border bg-card p-4 sm:p-6">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_12rem_1fr]">
+            <div className="space-y-1.5"><Label htmlFor="code">CPT or HCPCS codes, up to {MAX_CODES}</Label><Input id="code" name="code" defaultValue={[...search.codes, ...search.bad].join(" ")} placeholder="97110 97140" maxLength={60} autoComplete="off" /></div>
+            <Pick id="state" label="State" value={search.state} options={[{ id: "", name: "Whole country" }, ...STATES.map((x) => ({ id: x, name: x }))]} />
+            <div className="space-y-1.5"><Label htmlFor="prof">Specialty</Label><NativeSelect id="prof" name="prof" defaultValue={search.profession?.id ?? "ANY"}><option value="ANY">All specialties here</option>{KINDS.map((k) => <optgroup key={k.id} label={k.name}>{PROFESSIONS.filter((x) => x.kind === k.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>)}</NativeSelect></div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Pick id="match" label="With several codes" value={search.match} options={MATCHES} />
+            <Pick id="share" label="Codes' share of all services" value={search.share} options={SHARES} />
+            <Pick id="team" label="Size" value={search.team} options={TEAMS} />
+            <Pick id="sort" label="Order by" value={search.sort} options={SORTS} />
+          </div>
           <SubmitButton label="Show" busy="Loading…" />
         </Form>
-        <p className="text-sm text-muted-foreground">Leave the code empty to see the most common codes. Pick a state and a code to rank practices. Medicare has no urgent care specialty, so those clinicians are listed under their own.</p>
-        <div aria-live="polite">{!q && <Finder profession={profession} state={state} code={code} all={one(p.all) === "1"} />}</div>
+        <p className="text-sm text-muted-foreground">Search by code, or pick a specialty and leave the codes empty to see what it bills most. Medicare has no urgent care specialty, so those clinicians are listed under their own.</p>
+        <div aria-live="polite">{!q && <Finder s={search} />}</div>
       </section>
     </div>
   );
+}
+
+function Pick({ id, label, value, options }: { id: string; label: string; value: string; options: readonly { id: string; name: string }[] }) {
+  return <div className="space-y-1.5"><Label htmlFor={id}>{label}</Label><NativeSelect id={id} name={id} defaultValue={value}>{options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</NativeSelect></div>;
 }
 
 async function Practices({ q, digits }: { q: string; digits: string }) {
@@ -83,59 +92,58 @@ async function Practices({ q, digits }: { q: string; digits: string }) {
   );
 }
 
-async function Finder({ profession, state, code, all }: { profession: Profession; state: string; code: string; all: boolean }) {
-  if (code && !/^[A-Z0-9]\d{3}[A-Z0-9]$/.test(code)) return <Alert>Codes have 5 characters, such as {profession.sample}.</Alert>;
-  let peers: PeerRow[];
-  try { peers = await getPeers(profession.id, state); } catch (e) {
-    console.error("peer ranges failed", e);
-    return <Alert>The database is not responding. Please try again in a minute.</Alert>;
-  }
-  if (!code || !state) return (
-    <>
-      {code && <Alert>Pick a state to rank practices for {code}. Meanwhile, here are the most common codes nationwide.</Alert>}
-      <Overview profession={profession} state={state} peers={peers} />
-    </>
-  );
-
-  let found: FinderResult;
+async function Finder({ s }: { s: CodeSearch }) {
+  if (s.bad.length > 0) return <Alert>{s.codes.length === MAX_CODES ? `Enter up to ${MAX_CODES} codes at a time.` : `${s.bad.join(", ")} ${s.bad.length === 1 ? "is not a code" : "are not codes"}. Codes have 5 characters, such as 97110.`}</Alert>;
+  const where = s.state || "the whole country", who = s.profession?.name.toLowerCase() ?? "all specialties here";
+  let peers: PeerRow[] = [], rows: Biller[] = [], totals: CodeTotals | undefined, names = new Map<string, string>();
   try {
-    const { uses, links, solos } = await getCodeUse(profession.id, state, code);
-    found = rankBillers(uses, links, solos);
+    if (s.profession) peers = await getPeers(s.profession.id, s.state);
+    if (s.codes.length > 0) [rows, totals, names] = await Promise.all([rankBillers(s), getCodeTotals(s), getDescriptions(s.codes)]);
   } catch (e) {
     console.error("finder failed", e);
     return <Alert>The database is not responding. Please try again in a minute.</Alert>;
   }
-  if (found.total === 0) return <Alert>No {profession.name.toLowerCase()} in {state} have {code} on file for 2024. Services to 10 or fewer patients per clinician are never published.</Alert>;
-  const peer = peers.find((r) => r.code === code), name = (await getDescriptions([code])).get(code);
-  const shown = all ? found.rows : found.rows.slice(0, FIRST);
+  if (!totals) return s.profession ? <Overview s={s} profession={s.profession} peers={peers} /> : null;
+  if (totals.services === 0) return <Alert>No billing for {s.codes.join(" or ")} on file for {who} in {where} in 2024. Drug codes are not covered, and services to 10 or fewer patients per clinician are never published.</Alert>;
+  const single = s.codes.length === 1, peer = single ? peers.find((r) => r.code === s.codes[0]) : undefined, found = rows[0]?.found ?? 0, last = Math.ceil(found / BILLER_PAGE);
   return (
     <div className="space-y-3 pt-2">
-      <h3 className="font-semibold">{code}{name && ` ${name}`}: {profession.name.toLowerCase()} in {state}, 2024</h3>
+      <h3 className="font-semibold">{single ? `${s.codes[0]} ${names.get(s.codes[0]) ?? ""}` : s.codes.join(s.match === "any" ? " or " : " and ")}: {who}, {s.state || "nationwide"}, 2024</h3>
+      {!single && <ul className="num text-sm">{s.codes.map((c) => <li key={c}><span className="font-medium">{c}</span> {names.get(c)}</li>)}</ul>}
       <div className="max-w-3xl space-y-1 text-sm text-muted-foreground">
-        <p>{count(found.total)} services on file. {found.unplaced.clinicians > 0 && <>{pct(found.unplaced.services / found.total)} came from {count(found.unplaced.clinicians)} {found.unplaced.clinicians === 1 ? "clinician" : "clinicians"} whose group is unclear, usually because they had more than one. Practices are ranked by the services that can be placed with them. The high end adds everything from their unclear clinicians, so the same service can appear in more than one high end.</>}</p>
-        <p>Rank shows volume, not quality or a problem.{peer && ` The usual range per patient day in ${state} is ${peer.perDay[0].toFixed(2)} to ${peer.perDay[2].toFixed(2)}.`}</p>
+        <p>{count(totals.services)} services on file.{totals.unplacedClinicians > 0 && <> {pct(totals.unplacedServices / totals.services)} came from {count(totals.unplacedClinicians)} {totals.unplacedClinicians === 1 ? "clinician" : "clinicians"} whose group is unclear, usually because they had more than one. They count only in the high end, which can include the same service for more than one practice.</>}</p>
+        <p>Share of mix is these codes divided by everything the counted clinicians billed, drugs left out. {s.sort === "least" || s.share === "only" ? "Medicare hides services to 10 or fewer patients per clinician, so a practice may bill more, or other codes, than shown." : "Order shows volume or mix, not quality or a problem."}{peer && ` For one clinician who bills it, ${s.codes[0]} is usually ${pct(peer.share[0])} to ${pct(peer.share[2])} of services.`}</p>
       </div>
-      <Table className="num min-w-[56rem]">
-        <thead><TableRow><TableHead className="text-right">Rank</TableHead><TableHead>Name</TableHead><TableHead>City</TableHead><TableHead>NPI</TableHead><TableHead className="text-right">Clinicians counted</TableHead><TableHead className="text-right">Unclear clinicians</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">High end</TableHead><TableHead className="pr-0 text-right">Per patient day</TableHead></TableRow></thead>
-        <tbody>{shown.map((r, i) => (
-          <TableRow key={r.kind + r.id}>
-            <TableCell className="text-right">{i + 1}</TableCell>
-            <TableCell className="max-w-72"><Link className="font-medium underline" prefetch={false} href={r.kind === "practice" ? `/coding/practice/${r.id}` : `/coding/${r.id}`}>{r.name}</Link>{r.kind === "individual" && <span className="block text-muted-foreground">Individual, no group on file</span>}</TableCell>
-            <TableCell>{r.city}</TableCell>
-            <TableCell>{r.npis[0] ?? "Not listed"}{r.npis.length > 1 && ` and ${r.npis.length - 1} more`}</TableCell>
-            <TableCell className="text-right">{r.kind === "organization" ? "" : count(r.clinicians)}</TableCell>
-            <TableCell className="text-right">{r.unclear > 0 ? count(r.unclear) : ""}</TableCell>
-            <TableCell className="text-right">{count(r.services)}</TableCell>
-            <TableCell className="text-right">{r.most > r.services ? count(r.most) : ""}</TableCell>
-            <TableCell className="pr-0 text-right">{r.days > 0 && (r.services / r.days).toFixed(2)}</TableCell>
-          </TableRow>))}</tbody>
-      </Table>
-      {shown.length < found.rows.length && <p className="text-sm"><Link className="underline" prefetch={false} href={`/coding?${new URLSearchParams({ prof: profession.id, state, code, all: "1" })}`}>Show all {count(found.rows.length)}</Link></p>}
+      {found === 0 ? <Alert>{s.page > 1 ? "There is nothing on this page." : "No practice fits. Try a lower share, any size, or fewer codes."}</Alert> : <>
+        <p className="font-medium">{count(found)} {found === 1 ? "result" : "results"}</p>
+        <Table className="num min-w-[60rem]">
+          <thead><TableRow><TableHead>Name</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Share of mix</TableHead><TableHead>Location</TableHead><TableHead className="text-right">Clinicians counted</TableHead><TableHead className="text-right">Bill {single ? "this code" : "these codes"}</TableHead><TableHead className="text-right">Unclear clinicians</TableHead><TableHead className="text-right">High end</TableHead>{single && <TableHead className="text-right">Per patient day</TableHead>}<TableHead className="pr-0">NPI</TableHead></TableRow></thead>
+          <tbody>{rows.map((r, i) => (
+            <TableRow key={r.kind + r.id}>
+              <TableCell className="max-w-72">{(s.page - 1) * BILLER_PAGE + i + 1}. <Link className="font-medium underline" prefetch={false} href={r.kind === "practice" ? `/coding/practice/${r.id}${s.profession ? `?prof=${s.profession.id}` : ""}` : `/coding/${r.id}`}>{r.name}</Link>{r.kind === "individual" && <span className="block text-muted-foreground">Individual, no group on file</span>}</TableCell>
+              <TableCell className="text-right">{count(r.services)}</TableCell>
+              <TableCell className="text-right">{pct(r.share)}</TableCell>
+              <TableCell>{r.city}{!s.state && r.states.length > 0 && `, ${r.states.length > 3 ? `${r.states.length} states` : r.states.join(", ")}`}</TableCell>
+              <TableCell className="text-right">{r.kind === "organization" ? "" : count(r.team)}</TableCell>
+              <TableCell className="text-right">{r.kind === "organization" ? "" : count(r.clinicians)}</TableCell>
+              <TableCell className="text-right">{r.unclear > 0 ? count(r.unclear) : ""}</TableCell>
+              <TableCell className="text-right">{r.most > r.services ? count(r.most) : ""}</TableCell>
+              {single && <TableCell className="text-right">{r.days > 0 && (r.services / r.days).toFixed(2)}</TableCell>}
+              <TableCell className="pr-0">{r.npis[0] ?? "Not listed"}{r.npis.length > 1 && ` and ${r.npis.length - 1} more`}</TableCell>
+            </TableRow>))}</tbody>
+        </Table>
+        {last > 1 && <nav aria-label="Pages" className="flex items-center gap-4 text-sm">
+          {s.page > 1 && <Link className="underline" prefetch={false} href={codeSearchUrl(s, { page: s.page - 1 })}>Previous</Link>}
+          <span className="num text-muted-foreground">Page {count(s.page)} of {count(last)}</span>
+          {s.page < last && <Link className="underline" prefetch={false} href={codeSearchUrl(s, { page: s.page + 1 })}>Next</Link>}
+        </nav>}
+      </>}
     </div>
   );
 }
 
-async function Overview({ profession, state, peers }: { profession: Profession; state: string; peers: PeerRow[] }) {
+async function Overview({ s, profession, peers }: { s: CodeSearch; profession: Profession; peers: PeerRow[] }) {
+  const state = s.state;
   if (peers.length === 0) return <Alert>Too few {profession.name.toLowerCase()} bill Medicare {state ? `in ${state} ` : ""}to describe a pattern.</Alert>;
   const top = peers.slice(0, 15), names = await getDescriptions(top.map((r) => r.code));
   return (
@@ -146,7 +154,7 @@ async function Overview({ profession, state, peers }: { profession: Profession; 
         <thead><TableRow><TableHead>Code</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Share of all services</TableHead><TableHead className="text-right">{profession.kind === "facility" ? "Centers" : "Clinicians"} with this code</TableHead><TableHead className="text-right">Usual share for one</TableHead><TableHead className="pr-0 text-right">Usual count per patient day</TableHead></TableRow></thead>
         <tbody>{top.map((r) => (
           <TableRow key={r.code}>
-            <TableCell className="max-w-64">{state ? <Link className="font-medium underline" prefetch={false} href={`/coding?${new URLSearchParams({ prof: profession.id, state, code: r.code })}`}>{r.code}</Link> : <span className="font-medium">{r.code}</span>} <span className="text-muted-foreground">{names.get(r.code)}</span></TableCell>
+            <TableCell className="max-w-64"><Link className="font-medium underline" prefetch={false} href={codeSearchUrl(s, { codes: [r.code] })}>{r.code}</Link> <span className="text-muted-foreground">{names.get(r.code)}</span></TableCell>
             <TableCell className="text-right">{count(r.services)}</TableCell>
             <TableCell className="text-right">{pct(r.services / r.totalServices)}</TableCell>
             <TableCell className="text-right">{pct(r.billers / r.peers)}</TableCell>

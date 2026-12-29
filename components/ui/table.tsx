@@ -1,9 +1,12 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
+/** The first column stays put while the rest scrolls, so a row never loses its name on a phone. */
+const PINNED = "[&_tr>:first-child]:sticky [&_tr>:first-child]:left-0 [&_tr>:first-child]:z-10 [&_tr>:first-child]:bg-background max-sm:[&_tr>:first-child]:max-w-40 max-sm:[&_tr>:first-child]:min-w-24";
+
 export function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
-    <div data-slot="table-container" className="w-full overflow-x-auto">
+    <div data-slot="table-container" className={cn("w-full overflow-x-auto", PINNED)}>
       <table className={cn("w-full text-sm", className)} {...props} />
     </div>
   );

@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { Suspense } from "react";
 import { Alert, Cautions, count, GroupTable, Missing, missingCodes, PeerNote } from "@/components/coding-table";
+import { Trend } from "@/components/trend";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { PROVIDER_SOURCE } from "@/lib/cms/sources";
-import { rowsForNpis } from "@/lib/coding/live";
-import { professionOf, PROFESSIONS } from "@/lib/coding/professions";
+import { npiYears, rowsForNpis } from "@/lib/coding/live";
+import { professionOf, PROFESSIONS, type Profession } from "@/lib/coding/professions";
 import { choosePeers, getDescriptions, getPractice, getPracticeClinicians } from "@/lib/coding/queries";
 import type { NamedRow } from "@/lib/coding/rows";
 import { codeMix } from "@/lib/coding/stats";
@@ -14,6 +16,8 @@ import { getLiveDataset } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Practice coding pattern", robots: { index: false } };
 const FIRST = 50;
+/** Each year needs one request per 100 clinicians, so the biggest groups would keep the reader waiting. */
+const TREND_MAX = 400;
 
 export default async function PracticeCoding({ params, searchParams }: PageProps<"/coding/practice/[pac]">) {
   await connection();
@@ -74,6 +78,8 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
         <GroupTable mix={mix} peers={peers.rows} names={names} team={pick.npis} />
         <Missing mix={mix} peers={peers.rows} names={names} />
       </section>
+      {pick.npis > TREND_MAX ? <p className="text-sm text-muted-foreground">Yearly trends are shown for practices with up to {TREND_MAX} counted clinicians.</p>
+        : <Suspense key={pick.p.id} fallback={<p role="status" className="text-sm text-muted-foreground">Loading earlier years from Medicare…</p>}><PracticeTrend npis={team.map((t) => t.npi)} profession={pick.p} /></Suspense>}
       <section aria-labelledby="team">
         <h2 id="team" className="text-lg font-semibold">Clinicians counted</h2>
         <Table className="num mt-3">
@@ -86,4 +92,17 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
       <Cautions group kind={pick.p.kind} />
     </div>
   );
+}
+
+async function PracticeTrend({ npis, profession }: { npis: string[]; profession: Profession }) {
+  const years = (await npiYears(npis)).map(({ year, rows }) => {
+    const own = rows?.filter((r) => professionOf(r.type)?.id === profession.id);
+    return { year, mix: own ? codeMix(own) : null, clinicians: new Set(own?.filter((r) => !r.drug).map((r) => r.npi)).size };
+  });
+  let names;
+  try { names = await getDescriptions([...new Set(years.flatMap((y) => y.mix?.codes.map((c) => c.code) ?? []))]); } catch (e) {
+    console.error("trend names failed", e);
+    names = new Map<string, string>();
+  }
+  return <Trend years={years} names={names} team={npis.length} />;
 }

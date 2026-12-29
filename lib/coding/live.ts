@@ -38,10 +38,12 @@ export async function rowsForNpis(uuid: string, npis: string[]): Promise<NamedRo
 }
 
 /** One entry per year. `rows` is null when CMS did not answer, which is not the same as no billing. */
-export const clinicianYears = (npi: string): Promise<{ year: number; rows: NamedRow[] | null }[]> =>
+const eachYear = (read: (uuid: string) => Promise<NamedRow[]>): Promise<{ year: number; rows: NamedRow[] | null }[]> =>
   Promise.all(PROVIDER_YEARS.map(async ({ year, uuid }) => {
-    try { return { year, rows: await clinicianRows(uuid, npi) }; } catch (e) {
+    try { return { year, rows: await read(uuid) }; } catch (e) {
       console.error(`trend year ${year} failed`, e);
       return { year, rows: null };
     }
   }));
+export const clinicianYears = (npi: string) => eachYear((uuid) => clinicianRows(uuid, npi));
+export const npiYears = (npis: string[]) => eachYear((uuid) => rowsForNpis(uuid, npis));
