@@ -75,6 +75,8 @@ async function loadOnce(
   if (rows[0]?.source_version === s.version && rows[0].loader_rev === rev) return log(`${s.dataset}: ${s.version} already loaded`);
   const started = Date.now();
   await db.query("BEGIN");
+  // The database drops a connection that waits five minutes, and some downloads take longer.
+  const awake = setInterval(() => void db.query("SELECT 1").catch(() => {}), 60_000);
   try {
     const count = await load();
     // Bulk loads leave indexes about a third larger than they need to be.
@@ -91,7 +93,7 @@ async function loadOnce(
   } catch (e) {
     await db.query("ROLLBACK");
     throw e;
-  }
+  } finally { clearInterval(awake); }
 }
 
 /** Prices every code and locality in CMS's OPPSCAP file and compares to the cent. */
