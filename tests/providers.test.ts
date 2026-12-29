@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { typed } from "../lib/text";
 import { isValidNpi, splitName } from "../lib/providers/npi";
 import { paymentShare, reconcile, type ComparableRvu } from "../lib/providers/reconcile";
 
@@ -18,6 +19,12 @@ describe("NPI numbers", () => {
     expect(splitName("Smith")).toEqual([{ last: "Smith" }]);
     expect(splitName("Maria De La Cruz")).toEqual([{ first: "Maria", last: "Cruz" }, { first: "Maria", last: "De La Cruz" }]);
     expect(splitName("Sean O'Brien-Lee")).toEqual([{ first: "Sean", last: "O'Brien-Lee" }]);
+  });
+});
+
+describe("typed names", () => {
+  it("drops accents and control characters, which CMS and the database refuse", () => {
+    expect(["Muñoz", "Peña  Núñez", "a\u0000b", "O'Brien"].map(typed)).toEqual(["Munoz", "Pena Nunez", "a b", "O'Brien"]);
   });
 });
 

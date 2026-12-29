@@ -7,6 +7,7 @@ import { Input, NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isValidNpi } from "@/lib/providers/npi";
 import { STATES } from "@/lib/states";
+import { typed } from "@/lib/text";
 import { searchProviders, type Provider } from "@/lib/providers/nppes";
 
 export const metadata: Metadata = { title: "Provider lookup", description: "Find a provider and compare what Medicare allowed with the fee schedule." };
@@ -15,7 +16,7 @@ const Alert = ({ children }: { children: React.ReactNode }) => <p role="alert" c
 
 export default async function ProvidersPage({ searchParams }: PageProps<"/providers">) {
   const p = await searchParams;
-  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v ?? "").trim();
+  const one = (v: string | string[] | undefined) => typed((Array.isArray(v) ? v[0] : v) ?? "");
   const q = one(p.q).slice(0, 100), state = STATES.includes(one(p.state)) ? one(p.state) : "";
   const digits = q.replace(/[\s-]/g, "");
   if (isValidNpi(digits)) redirect(`/providers/${digits}`);
@@ -40,7 +41,7 @@ export default async function ProvidersPage({ searchParams }: PageProps<"/provid
 async function Results({ q, digits, state }: { q: string; digits: string; state: string }) {
   if (/^\d+$/.test(digits))
     return <Alert>{digits.length === 10 ? `${digits} is not a valid NPI. Its check digit does not match, so one of the numbers is probably mistyped.` : "An NPI has 10 digits. Check the number, or search by name."}</Alert>;
-  if ((q.match(/\p{L}/gu) ?? []).length < 2) return <Alert>Enter at least 2 letters of the name.</Alert>;
+  if ((q.match(/[a-z]/gi) ?? []).length < 2) return <Alert>Enter at least 2 letters of the name, A to Z.</Alert>;
 
   let found: { providers: Provider[]; more: boolean };
   try { found = await searchProviders(q, state); } catch (e) {

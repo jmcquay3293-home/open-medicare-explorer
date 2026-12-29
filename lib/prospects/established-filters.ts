@@ -1,4 +1,5 @@
 import { STATES } from "../states";
+import { typed } from "../text";
 
 export const OWNER_TYPES = [
   { id: "therapy", name: "Therapy practice" }, { id: "physician", name: "Physician practice" },
@@ -26,7 +27,7 @@ type Raw = Record<string, string | string[] | undefined>;
 const list = (v: string | string[] | undefined) => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
 
 export function readOwnerFilters(r: Raw): OwnerFilters {
-  const first = list(r.go)[0] !== "1", one = (k: string) => (list(r[k])[0] ?? "").trim(), page = Number(one("page"));
+  const first = list(r.go)[0] !== "1", one = (k: string) => typed(list(r[k])[0] ?? ""), page = Number(one("page"));
   return {
     q: one("q").slice(0, 80), state: STATES.includes(one("state")) ? one("state") : first ? "NY" : "", city: one("city").slice(0, 40),
     size: OWNER_SIZES.some((s) => s.id === one("size")) ? one("size") : "3-49",

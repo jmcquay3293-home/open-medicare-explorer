@@ -21,11 +21,11 @@ import { professionById } from "../lib/coding/professions";
 import { matchNewcomers } from "../lib/prospects/newcomers";
 import { APP, buildOwners, RECENT_DAYS, SIZE, type Owner } from "../lib/prospects/owners";
 import { placeKey, placeReader, registryReader, type Org, type Person, type Place } from "../lib/prospects/registry";
-import { ANY_SPECIALTY } from "../lib/prospects/specialties";
+import { clinicOf, ANY_SPECIALTY } from "../lib/prospects/specialties";
 
 export const REGISTRY_DATASET = "New and growing practices (NPI registry)";
 /** Raise this when the matching rules change, so the next build works them out again. */
-export const REGISTRY_REV = 10;
+export const REGISTRY_REV = 11;
 export const SINCE = "2025-01-01";
 const log = (m: string) => console.log(`[npi] ${m}`);
 
@@ -133,7 +133,13 @@ export async function syncRegistry(databaseUrl: string): Promise<number> {
     const nearby = new Map<string, number>();
     for (const b of batches) for (const p of b.people.values()) { const k = `${p.place}|${p.specialty}`; nearby.set(k, (nearby.get(k) ?? 0) + 1); }
     const extra = (npi: string) => (places.get(npi) ?? []).map((p) => placeKey(p.street, p.zip));
-    const links = linker([...orgs.values()]), verdicts = classify([...orgs.values()], SINCE, links, extra);
+    // The earliest date a clinician of each kind of clinic is known to have listed a phone number.
+    const listed = new Map<string, string>();
+    for (const b of batches) for (const p of b.people.values()) {
+      const k = `${p.phone}|${clinicOf(p.specialty)?.id}`;
+      if (p.phone && p.updated && p.updated < (listed.get(k) ?? "9")) listed.set(k, p.updated);
+    }
+    const links = linker([...orgs.values()]), verdicts = classify([...orgs.values()], SINCE, links, extra, (o) => listed.get(`${o.phone}|${clinicOf(o.specialty)?.id}`) ?? null);
     const asOf = batches.map((b) => b.to).sort().at(-1)!;
     const others = new Map(batches.flatMap((b) => [...b.others]));
     await withDb(databaseUrl, async (db) => {

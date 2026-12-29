@@ -41,7 +41,7 @@ describe("owners", () => {
     expect(o).toMatchObject({ offices: 2, possible: 2, cities: ["ROCHESTER", "WEBSTER"] });
   });
   it("trusts a new clinician's phone number, but not an address alone", () => {
-    const p = (npi: string, x: Partial<Person>): Person => ({ npi, specialty: "PT", place: "", city: "", state: "NY", phone: "", enumerated: "2026-11-01", ...x });
+    const p = (npi: string, x: Partial<Person>): Person => ({ npi, specialty: "PT", place: "", city: "", state: "NY", phone: "", enumerated: "2026-11-01", updated: "2026-11-01", unit: "", ...x });
     const phone = "5855550100", orgs = [org("1", "Acme PT", { phone }), org("2", "Rival PT", { street: "8 Oak St" }), org("3", "Other PT", { street: "8 Oak St" })];
     const list = [p("n1", { phone }), p("n2", { phone, enumerated: "2026-12-01", place: "1 MAIN ST|14609" }), p("n3", { place: "1 MAIN ST|14609" }), p("n4", { phone, specialty: "POD" }), p("n5", { place: "8 OAK ST|14609" })];
     const made = buildOwners([group("1", "Acme PT", ["1"], "CDE"), group("2", "Rival PT", ["2"], "FGc")], new Map(orgs.map((x) => [x.npi, x])), people, () => [], () => false, () => undefined, list);

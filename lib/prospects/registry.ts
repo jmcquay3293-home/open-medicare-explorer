@@ -7,7 +7,7 @@ export interface Org {
   official: string; title: string; officialPhone: string; parent: string;
   enumerated: string; updated: string; // YYYY-MM-DD
 }
-export interface Person { npi: string; specialty: string; place: string; city: string; state: string; phone: string; enumerated: string }
+export interface Person { npi: string; specialty: string; place: string; city: string; state: string; phone: string; enumerated: string; updated: string; unit: string }
 export interface Place { npi: string; street: string; city: string; state: string; zip: string; phone: string }
 
 /** Every field is quoted, so the text between `","` marks is one field. */
@@ -25,6 +25,8 @@ export function placeKey(street: string, zip: string): string {
     .replace(/\b(STREET|AVENUE|ROAD|DRIVE|BOULEVARD|LANE|PARKWAY|HIGHWAY|COURT|PLACE|NORTH|SOUTH|EAST|WEST)\b/g, (w) => SHORT[w]).replace(/[^A-Z0-9]+/g, " ").trim();
   return s && zip ? `${s}|${zip.slice(0, 5)}` : "";
 }
+/** The suite, floor or room, or '' when the address gives none. */
+export const unitOf = (address: string): string => /(?:\b(?:STE|SUITE|UNIT|APT|FL|FLOOR|RM|ROOM)\b\.?|#)[\s#.]*([A-Z0-9-]+)/.exec(address.toUpperCase())?.[1] ?? "";
 const SHORT: Record<string, string> = { STREET: "ST", AVENUE: "AVE", ROAD: "RD", DRIVE: "DR", BOULEVARD: "BLVD", LANE: "LN", PARKWAY: "PKWY", HIGHWAY: "HWY", COURT: "CT", PLACE: "PL", NORTH: "N", SOUTH: "S", EAST: "E", WEST: "W" };
 
 export function registryReader(header: string) {
@@ -49,7 +51,7 @@ export function registryReader(header: string) {
     const main = used.find(([, p]) => f[p] === "Y") ?? used[0], specialty = main ? specialtyOf(f[main[0]]) : null;
     if (!specialty && !any) return null;
     const street = clean(f[c.street]), zip = f[c.zip].slice(0, 5);
-    if (f[c.type] === "1" && specialty) return { person: { npi: f[c.npi], specialty, place: placeKey(street, zip), city: clean(f[c.city]), state: clean(f[c.state]), phone: digits(f[c.phone]), enumerated: iso(f[c.enumerated]) } };
+    if (f[c.type] === "1" && specialty) return { person: { npi: f[c.npi], specialty, place: placeKey(street, zip), city: clean(f[c.city]), state: clean(f[c.state]), phone: digits(f[c.phone]), enumerated: iso(f[c.enumerated]), updated: iso(f[c.updated]), unit: unitOf(`${street} ${clean(f[c.street2])}`) } };
     if (f[c.type] !== "2") return null;
     return { org: {
       npi: f[c.npi], name: clean(f[c.name]), dba: clean(f[c.dba]), specialty: specialty ?? "", street, street2: clean(f[c.street2]), city: clean(f[c.city]), state: clean(f[c.state]), zip,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHAIN, classify, linker, nameKey, sizeOwner } from "../lib/prospects/classify";
+import { brandKey, CHAIN, classify, linker, nameKey, sizeOwner } from "../lib/prospects/classify";
 import { coveredTo, findFiles } from "../lib/prospects/files";
 import { csvCell, readFilters, toQuery } from "../lib/prospects/filters";
 import { placeKey, placeReader, registryReader, type Org } from "../lib/prospects/registry";
@@ -63,6 +63,36 @@ describe("lead types", () => {
   });
 });
 
+// Each of these was a wrong lead on the live site in December 2026.
+describe("leads that looked right but were not", () => {
+  it("does not call two sites registered weeks apart an expansion", () => {
+    const o = { official: "MAHMOUD GHAZY", officialPhone: "5855550100" };
+    const v = classify([org("1", "2026-11-20", { ...o, name: "Saunders Rehab PT PC" }), org("2", "2026-12-07", { ...o, name: "Centereach Rehab PT PC" })], "2025-01-01").get("2");
+    expect(v).toMatchObject({ kind: "new", reason: expect.stringContaining("more than one site") });
+    expect(judge(org("1", "2025-12-07", o), org("2", "2026-12-07", o))).toMatchObject({ 2: "expanding" }); // a full year
+  });
+  it("names the oldest certain match, not the latest", () => {
+    const n = { name: "Atlantic Ortho PA" };
+    expect(classify([org("1", "2006-01-01", n), org("2", "2026-05-01", n), org("3", "2026-12-01", n)], "2025-01-01").get("3")!.reason).toContain("registered 2006");
+  });
+  it("hides urgent cares that are not named like a clinic", () => {
+    const uc = (name: string) => classify([org("1", "2026-12-01", { name, specialty: "UC" })], "2025-01-01").get("1")!.kind;
+    for (const n of ["SNOOPDIGI INC", "LUMICO S CORP", "GENIUS BILLING SERVICE LLC", "HOMEWELL MEDICAL SUPPLIES, LLC", "VITALITY MEDICAL LAB INC", "MEERAN CARE LLC"]) expect([n, uc(n)]).toEqual([n, "doubtful"]);
+    for (const n of ["COMMUNITY URGENT CARE LLC", "QUICK CARE OF ARKANSAS PLLC.", "WALK-IN MEDICAL CARE", "SMITH FAMILY CLINIC"]) expect([n, uc(n)]).toEqual([n, "new"]);
+    expect(judge(org("1", "2026-12-01", { name: "SNOOPDIGI INC" }))).toEqual({ 1: "new" }); // other fields are left alone
+  });
+  it("spots a chain that registers each location on its own", () => {
+    const hub = org("1", "2015-07-13", { name: "HANDS OF HOPE PT PC", city: "Brooklyn" }), site = org("2", "2026-10-15", { name: "HANDS OF HOPE BRONX PT PC", city: "Bronx" });
+    expect(brandKey(hub)).toBe("HANDS HOPE");
+    expect(classify([hub, site], "2025-01-01").get("2")).toMatchObject({ kind: "expanding", reason: expect.stringContaining("possible match") });
+    for (const name of ["Advanced Physical Therapy", "Brooklyn Family Foot Care", "Rochester Speech Therapy"]) expect(brandKey(org("3", "2026-01-01", { name }))).toBe("");
+  });
+  it("does not call a practice new when a clinician listed its phone number years ago", () => {
+    const o = org("1", "2026-11-11", { name: "Deborah Cohen Physical Therapy", phone: "5855550100" }), run = (d: string | null) => classify([o], "2025-01-01", linker([o]), () => [], () => d).get("1")!.kind;
+    expect([run("2019-08-11"), run("2026-11-11"), run(null)]).toEqual(["paperwork", "new", "new"]);
+  });
+});
+
 describe("owner size", () => {
   const size = (all: Org[], at: Record<string, number>, extra: Record<string, string[]> = {}, medicare: Record<string, number> = {}) =>
     sizeOwner(all[0], linker(all)(all[0]), (n) => extra[n] ?? [], (place, sp) => at[`${place}|${sp}`] ?? 0,
@@ -110,7 +140,7 @@ describe("registry files", () => {
     expect(read(line(base))).toMatchObject({ org: { name: 'JOE "THE PT" LLC', specialty: "PT", zip: "14609", phone: "5855550100", enumerated: "2025-06-05" } });
     expect(read(line({ ...base, "Healthcare Provider Primary Taxonomy Switch_1": "Y", "Healthcare Provider Primary Taxonomy Switch_2": "N" }))).toBeNull();
     expect(read(line({ ...base, "NPI Deactivation Date": "07/01/2025" }))).toBeNull();
-    expect(read(line({ ...base, "Entity Type Code": "1" }))).toEqual({ person: { npi: "1234567893", specialty: "PT", place: "1 MAIN ST|14609", city: expect.any(String), state: expect.any(String), phone: expect.any(String), enumerated: expect.any(String) } });
+    expect(read(line({ ...base, "Entity Type Code": "1" }))).toEqual({ person: { npi: "1234567893", specialty: "PT", place: "1 MAIN ST|14609", city: expect.any(String), state: expect.any(String), phone: expect.any(String), enumerated: expect.any(String), updated: "", unit: "" } });
     expect(() => read('"1","2"')).toThrow();
     expect(() => registryReader('"NPI"')).toThrow();
   });

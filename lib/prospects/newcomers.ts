@@ -1,13 +1,14 @@
 /** Finds the practice a newly registered clinician belongs to. */
 import { nameKey } from "./classify";
 import type { Owner } from "./owners";
-import { placeKey, type Org, type Person } from "./registry";
+import { placeKey, unitOf, type Org, type Person } from "./registry";
 import { clinicOf } from "./specialties";
 
 export interface Match { name: string; npi: string; owner: string | null; sure: boolean }
 
 /**
- * A phone number or address counts only when a single practice registered it.
+ * A phone number or address counts only when a single practice registered it, or
+ * when both together point to one. Two different suites are two different tenants.
  * The practice must also be in the clinician's field: therapists go with any
  * therapy practice, and physicians with their own specialty or a facility.
  */
@@ -23,9 +24,12 @@ export function matchNewcomers(recent: Person[], orgs: Map<string, Org>, owners:
     return p.specialty === o.specialty || (mine === "therapy" ? theirs === "therapy" : theirs === "facility");
   };
   const only = (p: Person, list: Org[] | undefined) => (list && new Set(list.map(who)).size === 1 ? list.find((o) => suits(p, o)) : undefined);
+  const units = (o: Org) => unitOf(`${o.street} ${o.street2}`);
   const out = new Map<string, Match>();
   for (const p of recent) {
-    const call = only(p, phones.get(p.phone)), o = call ?? only(p, places.get(p.place));
+    const dialed = p.phone ? phones.get(p.phone) : undefined, near = p.place ? places.get(p.place) : undefined;
+    const call = only(p, dialed) ?? only(p, dialed?.filter((x) => near?.includes(x)));
+    const o = call ?? only(p, near?.filter((x) => { const u = units(x); return !u || !p.unit || u === p.unit || placeKey(x.street, x.zip) !== p.place; }));
     if (o) { const owner = ownerOf.get(o.npi); out.set(p.npi, { name: owner?.name ?? o.name, npi: o.npi, owner: owner?.id ?? null, sure: call !== undefined }); }
   }
   return out;

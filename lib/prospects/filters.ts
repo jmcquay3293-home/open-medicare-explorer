@@ -1,9 +1,10 @@
 import { STATES } from "../states";
+import { typed } from "../text";
 import { SPECIALTIES } from "./specialties";
 
 export const KINDS = [
   { id: "new", name: "Likely new" }, { id: "expanding", name: "Likely expanding" },
-  { id: "paperwork", name: "Likely paperwork" }, { id: "larger", name: "Larger organization" },
+  { id: "paperwork", name: "Likely paperwork" }, { id: "larger", name: "Larger organization" }, { id: "doubtful", name: "Unlikely a clinic" },
 ] as const;
 export const PERIODS = [{ id: "30", name: "Last 30 days" }, { id: "90", name: "Last 90 days" }, { id: "365", name: "Last 12 months" }, { id: "all", name: "Since January 2025" }] as const;
 
@@ -18,7 +19,7 @@ const list = (v: string | string[] | undefined) => (v === undefined ? [] : Array
 
 /** `go` marks a submitted form, so that clearing every box is not mistaken for a first visit. */
 export function readFilters(q: Raw): Filters {
-  const first = list(q.go)[0] !== "1", one = (k: string) => (list(q[k])[0] ?? "").trim();
+  const first = list(q.go)[0] !== "1", one = (k: string) => typed(list(q[k])[0] ?? "");
   const state = one("state"), page = Number(one("page"));
   return {
     state: STATES.includes(state) ? state : first ? "NY" : "",

@@ -14,6 +14,7 @@ import { codeSearchUrl, MATCHES, MAX_CODES, readCodeSearch, SHARES, SORTS, TEAMS
 import type { PeerRow } from "@/lib/coding/stats";
 import { isValidNpi } from "@/lib/providers/npi";
 import { STATES } from "@/lib/states";
+import { typed } from "@/lib/text";
 
 export const metadata: Metadata = { title: "Coding patterns", description: "How therapists and outpatient physicians code for Medicare, compared with their peers." };
 
@@ -21,7 +22,7 @@ const KINDS = [{ id: "therapy", name: "Therapy and allied health" }, { id: "phys
 
 export default async function CodingPage({ searchParams }: PageProps<"/coding">) {
   const p = await searchParams;
-  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v ?? "").trim();
+  const one = (v: string | string[] | undefined) => typed((Array.isArray(v) ? v[0] : v) ?? "");
   const q = one(p.q).slice(0, 100), digits = q.replace(/[\s-]/g, "");
   const search = readCodeSearch(p);
 
