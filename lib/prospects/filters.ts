@@ -7,7 +7,11 @@ export const KINDS = [
 ] as const;
 export const PERIODS = [{ id: "30", name: "Last 30 days" }, { id: "90", name: "Last 90 days" }, { id: "365", name: "Last 12 months" }, { id: "all", name: "Since January 2025" }] as const;
 
-export interface Filters { state: string; specialties: string[]; kinds: string[]; period: string; city: string; page: number }
+export const SIZES = [
+  { id: "nosolo", name: "Hide likely solo practices" }, { id: "5", name: "5 or more clinicians at address" }, { id: "any", name: "All sizes" },
+] as const;
+
+export interface Filters { state: string; specialties: string[]; kinds: string[]; period: string; size: string; city: string; page: number }
 type Raw = Record<string, string | string[] | undefined>;
 const list = (v: string | string[] | undefined) => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
 
@@ -20,11 +24,12 @@ export function readFilters(q: Raw): Filters {
     specialties: first ? SPECIALTIES.filter((s) => s.start).map((s) => s.id) : SPECIALTIES.map((s) => s.id as string).filter((id) => list(q.sp).includes(id)),
     kinds: first ? ["new", "expanding"] : KINDS.map((k) => k.id as string).filter((id) => list(q.kind).includes(id)),
     period: PERIODS.some((p) => p.id === one("period")) ? one("period") : "90",
+    size: SIZES.some((x) => x.id === one("size")) ? one("size") : "nosolo",
     city: one("city").slice(0, 40), page: Number.isInteger(page) && page > 1 && page < 10_000 ? page : 1,
   };
 }
 export function toQuery(f: Filters, page = 1): string {
-  const q = new URLSearchParams({ go: "1", state: f.state, period: f.period, city: f.city });
+  const q = new URLSearchParams({ go: "1", state: f.state, period: f.period, size: f.size, city: f.city });
   for (const s of f.specialties) q.append("sp", s);
   for (const k of f.kinds) q.append("kind", k);
   if (page > 1) q.set("page", String(page));

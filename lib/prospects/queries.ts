@@ -27,8 +27,10 @@ export function getProspects(f: Filters, limit: number, offset: number) {
      WHERE ($1 = '' OR state = $1 OR new_state = $1) AND specialty = ANY($2) AND k = ANY($3)
        AND ($4::int IS NULL OR at >= (SELECT source_version::date FROM sync_metadata WHERE dataset_name = 'New and growing practices (NPI registry)') - $4::int)
        AND ($5 = '' OR city ILIKE $5 OR new_city ILIKE $5)
+       -- An owner who already runs a practice is not a solo startup, even with nobody registered at the new address yet.
+       AND ($8 = 'any' OR ($8 = 'nosolo' AND (nearby >= 2 OR k = 'expanding')) OR ($8 = '5' AND nearby >= 5))
      ORDER BY at DESC, name, npi LIMIT $6 OFFSET $7`,
-    [f.state, f.specialties, f.kinds, f.period === "all" ? null : Number(f.period), f.city ? `${f.city.replace(/[\\%_]/g, "\\$&")}%` : "", limit, offset]);
+    [f.state, f.specialties, f.kinds, f.period === "all" ? null : Number(f.period), f.city ? `${f.city.replace(/[\\%_]/g, "\\$&")}%` : "", limit, offset, f.size]);
 }
 
 export const getRegistryDate = async (): Promise<string | null> =>

@@ -92,9 +92,9 @@ describe("registry files", () => {
 
 describe("filters and export", () => {
   it("opens on New York with urgent care off, and respects a cleared form", () => {
-    expect(readFilters({})).toMatchObject({ state: "NY", specialties: ["PT", "OT", "SLP", "POD", "ORTHO"], kinds: ["new", "expanding"], period: "90" });
-    const f = readFilters({ go: "1", state: "", sp: ["UC", "bad"] });
-    expect(f).toMatchObject({ state: "", specialties: ["UC"], kinds: [] });
+    expect(readFilters({})).toMatchObject({ state: "NY", specialties: ["PT", "OT", "SLP", "POD", "ORTHO"], kinds: ["new", "expanding"], period: "90", size: "nosolo" });
+    const f = readFilters({ go: "1", state: "", sp: ["UC", "bad"], size: "5" });
+    expect(f).toMatchObject({ state: "", specialties: ["UC"], kinds: [], size: "5" });
     expect(readFilters(Object.fromEntries([...new URLSearchParams(toQuery(f))].map(([k, v]) => [k, v])))).toEqual(f);
   });
   it("keeps spreadsheet formulas from running", () => {

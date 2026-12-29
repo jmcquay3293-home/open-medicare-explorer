@@ -6,7 +6,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
-import { KINDS, PERIODS, phone, readFilters, toQuery } from "@/lib/prospects/filters";
+import { KINDS, PERIODS, phone, readFilters, SIZES, toQuery } from "@/lib/prospects/filters";
 import { EXPORT_MAX, getProspects, getRegistryDate, PAGE_SIZE, type Prospect } from "@/lib/prospects/queries";
 import { SPECIALTIES, specialtyName } from "@/lib/prospects/specialties";
 import { STATES } from "@/lib/states";
@@ -39,10 +39,11 @@ export default async function ProspectsPage({ searchParams }: PageProps<"/prospe
       </div>
       <Form action="/prospects" key={toQuery(f)} className="space-y-5 rounded-md border bg-card p-4 sm:p-6">
         <input type="hidden" name="go" value="1" />
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1.5"><Label htmlFor="state">State</Label><NativeSelect id="state" name="state" defaultValue={f.state}><option value="">All states</option>{STATES.map((s) => <option key={s}>{s}</option>)}</NativeSelect></div>
           <div className="space-y-1.5"><Label htmlFor="city">City</Label><Input id="city" name="city" defaultValue={f.city} maxLength={40} autoComplete="off" /></div>
           <div className="space-y-1.5"><Label htmlFor="period">When</Label><NativeSelect id="period" name="period" defaultValue={f.period}>{PERIODS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</NativeSelect></div>
+          <div className="space-y-1.5"><Label htmlFor="size">Size</Label><NativeSelect id="size" name="size" defaultValue={f.size}>{SIZES.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</NativeSelect></div>
         </div>
         <Boxes legend="Specialty" name="sp" options={SPECIALTIES} on={f.specialties} />
         <Boxes legend="Type of lead" name="kind" options={KINDS} on={f.kinds} />
@@ -52,7 +53,7 @@ export default async function ProspectsPage({ searchParams }: PageProps<"/prospe
         {down ? <Alert>The database is not responding. Please try again in a minute.</Alert>
           : !through ? <Alert>The registry has not been loaded yet.</Alert>
           : f.specialties.length === 0 || f.kinds.length === 0 ? <Alert>Pick at least one specialty and one type of lead.</Alert>
-          : total === 0 ? <Alert>No practices match{f.page > 1 ? " on this page" : ""}. Try a longer period, another city or more specialties.</Alert> : (
+          : total === 0 ? <Alert>No practices match{f.page > 1 ? " on this page" : ""}. Try a longer period, all sizes, another city or more specialties.</Alert> : (
           <>
             <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
               <h2 className="text-lg font-semibold">{count(total)} {total === 1 ? "practice" : "practices"}</h2>
