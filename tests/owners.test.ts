@@ -21,6 +21,18 @@ describe("owners", () => {
     const many = Array.from({ length: 11 }, (_, i) => org(String(i + 1), `P${i} PT`, { phone: "8005550100" }));
     expect(run([group("1", "P0 PT", ["1"], "CDE"), group("2", "P1 PT", ["2"], "FGc")], many)).toHaveLength(2);
   });
+  it("does not chain strangers through a shared phone or a hospital", () => {
+    const a = group("1", "Acme PT", ["1"], "CDE"), b = group("2", "Zenith PT", ["2"], "FGc"), n = (x: Partial<Org>, y: Partial<Org>, names = ["Acme PT", "Zenith PT"]) => run([a, b], [org("1", names[0], x), org("2", names[1], y)]).length;
+    const phone = "5855550100";
+    expect(n({ phone, official: "JO LEE" }, { phone, official: "AL RAY" })).toBe(2);
+    expect(n({ phone, official: "JO LEE" }, { phone, official: "JO LEE" })).toBe(1);
+    expect(n({ phone }, { phone }, ["Acme PT", "Acme Rehab"])).toBe(1);
+    expect(n({ phone }, { phone }, ["Physical Therapy of Troy", "Physical Therapy of Rome"])).toBe(2);
+    expect(n({ official: "JO LEE", officialPhone: phone }, { official: "JO LEE", officialPhone: phone }, ["Mercy Hospital", "Zenith PT"])).toBe(2);
+  });
+  it("lists the states of its offices, not of its clinicians' other jobs", () => {
+    expect(run([group("1", "A PT", ["1"], "CDE", { states: ["FL", "NY"] })], [org("1", "A PT")])[0].states).toEqual(["NY"]);
+  });
   it("tells hospitals and unclear clinics from practices", () => {
     const type = (name: string, specialty: string) => run([group("1", name, ["1"], "CDE")], [org("1", name, { specialty })])[0].type;
     expect(["Mercy Hospital", "Acme PT PC", "Family First Medical Center", "Big Clinic PA", "Peak Rehab LLC"].map((n, i) => type(n, ["PT", "PT", "FM", "", ""][i]))).toEqual(["hospital", "therapy", "physician", "other", "therapy"]);

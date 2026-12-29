@@ -23,7 +23,7 @@ import { ANY_SPECIALTY } from "../lib/prospects/specialties";
 
 export const REGISTRY_DATASET = "New and growing practices (NPI registry)";
 /** Raise this when the matching rules change, so the next build works them out again. */
-export const REGISTRY_REV = 4;
+export const REGISTRY_REV = 5;
 export const SINCE = "2025-01-01";
 const log = (m: string) => console.log(`[npi] ${m}`);
 
@@ -242,7 +242,7 @@ async function storeOwners(db: Client, orgs: Map<string, Org>, places: Map<strin
   const mid = owners.filter((o) => o.clinicians >= SIZE[0] && o.clinicians <= SIZE[1]);
   const tally = (l: Owner[]) => [...Map.groupBy(l, (o) => o.type)].map(([t, x]) => `${t} ${x.length}`).join(", ");
   log(`established: ${owners.length} owners from ${names.length} groups; ${mid.length} with ${SIZE.join(" to ")} clinicians (${tally(mid)}), ${owners.filter((o) => o.customer).length} possible Athelas customers`);
-  log(`established: most joined: ${[...owners].sort((a, b) => b.entities - a.entities).slice(0, 8).map((o) => `${o.name} ${o.entities}`).join("; ")}`);
+  log(`established: most joined: ${[...owners].sort((a, b) => b.entities - a.entities).slice(0, 15).map((o) => `${o.name} ${o.entities}`).join("; ")}`);
   return owners.length;
 }
 

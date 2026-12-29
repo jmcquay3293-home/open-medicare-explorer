@@ -1,5 +1,5 @@
 /** Groups practices that belong to one owner, for the established-practice list. */
-import { ownerKeys, nameKey, HOSPITAL_NAME } from "./classify";
+import { nameKey, HOSPITAL_NAME } from "./classify";
 import { placeKey, type Org } from "./registry";
 
 export interface Group { pac: string; name: string; states: string[]; npis: string[]; clinicians: { npi: string; sole: boolean }[] }
@@ -36,13 +36,18 @@ const CARE_NAME = /(ORTHOP|PODIATR|\bFOOT\b|\bANKLE\b|FAMILY (MEDICINE|PRACTICE|
  * says nothing useful. The clinicians alone cannot tell: we load only some
  * specialties, so a large multi-specialty clinic would look like a small one.
  */
-function typeOf(names: string[], registered: string, size: number): OwnerType {
-  // Small family practices often call themselves a medical center.
-  if (names.some((n) => HOSPITAL_NAME.test(size < 50 ? n.replace(/MEDICAL CENTER/g, "") : n))) return "hospital";
-  if (THERAPY.has(registered)) return "therapy";
+function typeOf(names: string[], registered: string, therapists: number): OwnerType {
+  if (hospital(names[0]) || names.filter(hospital).length * 2 > names.length) return "hospital";
+  if (THERAPY.has(registered) && therapists >= 0.5) return "therapy";
   if (CARE.has(registered)) return "physician";
-  return names.some((n) => THERAPY_NAME.test(n)) ? "therapy" : names.some((n) => CARE_NAME.test(n)) ? "physician" : "other";
+  return names.some((n) => THERAPY_NAME.test(n)) && therapists >= 0.5 ? "therapy" : names.some((n) => CARE_NAME.test(n)) ? "physician" : "other";
 }
+/** Family practices sometimes call themselves a medical center. */
+const hospital = (key: string) => HOSPITAL_NAME.test(/\bFAMILY\b/.test(key) ? key.replace(/MEDICAL CENTER/g, "") : key);
+
+/** The first word of a name when it is a brand rather than a description. */
+const PLAIN = new Set("PHYSICAL OCCUPATIONAL SPEECH THERAPY REHAB REHABILITATION ORTHOPEDIC ORTHOPAEDIC ORTHOPEDICS PODIATRY FOOT ANKLE FAMILY FAMILIES CARDIOLOGY CARDIOVASCULAR HEART GASTROENTEROLOGY DIGESTIVE UROLOGY UROLOGICAL MEDICAL MEDICINE HEALTH HEALTHCARE CENTER CENTERS ASSOCIATES ASSOCIATED ADVANCED COMMUNITY PROFESSIONAL PRIMARY COMPLETE COMPREHENSIVE SPORTS SPINE SURGICAL SURGERY HAND PAIN CENTRAL NORTH SOUTH EAST WEST NEW SAINT ST FIRST AMERICAN NATIONAL UNITED CARE CLINIC GROUP DOCTORS PHYSICIANS TOTAL PREMIER ELITE".split(" "));
+const brand = (o: Org) => { const w = nameKey(o.name).split(" ")[0]; return w.length >= 3 && !PLAIN.has(w) ? w : ""; };
 
 class Sets {
   private up = new Map<string, string>();
@@ -51,19 +56,35 @@ class Sets {
 }
 
 /**
- * Joins groups by the same strong links the prospects list uses: legal name in
- * the state, official plus the official's phone, or phone. `growing` says
- * whether a registration was judged a likely expansion.
+ * Joins groups that belong to one owner. Every link is followed through to the
+ * next, so a weak one would chain strangers together: the first version joined
+ * 2,709 groups that way. So only these count: a registration in common, the
+ * same legal name in the same state, the same official with the same phone, or
+ * the same practice phone in one state plus the same official or brand.
+ * Hospitals join by name only. `growing` says whether a registration was judged
+ * a likely expansion.
  */
 export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map<string, Clinician>, extra: (npi: string) => { place: string; city: string; state: string }[], growing: (npi: string) => boolean): Owner[] {
   const sets = new Sets(), byKey = new Map<string, string[]>();
   const add = (key: string, node: string) => { const l = byKey.get(key); if (l) l.push(node); else byKey.set(key, [node]); };
-  for (const o of orgs.values()) for (const k of ownerKeys(o)) if (k.sure) add(k.key, `o${o.npi}`);
-  for (const g of groups) {
-    for (const n of g.npis) if (orgs.has(n)) sets.join(`g${g.pac}`, `o${n}`);
-    for (const s of g.states) if (nameKey(g.name)) add(`n|${nameKey(g.name)}|${s}`, `g${g.pac}`);
+  const phones = new Map<string, Org[]>();
+  for (const o of orgs.values()) {
+    const node = `o${o.npi}`, name = nameKey(o.name), official = nameKey(o.official);
+    if (name) add(`n|${name}|${o.state}`, node);
+    if (hospital(name) || hospital(nameKey(o.parent))) continue;
+    if (official.includes(" ") && o.officialPhone) add(`p|${official}|${o.officialPhone}`, node);
+    if (o.phone) phones.set(`${o.phone}|${o.state}`, [...(phones.get(`${o.phone}|${o.state}`) ?? []), o]);
   }
-  for (const [key, nodes] of byKey) if (!key.startsWith("t|") || nodes.length <= SHARED_PHONE) for (const n of nodes) sets.join(nodes[0], n);
+  for (const [phone, list] of phones) if (list.length <= SHARED_PHONE) for (const o of list) {
+    if (nameKey(o.official).includes(" ")) add(`t|${phone}|${nameKey(o.official)}`, `o${o.npi}`);
+    if (brand(o)) add(`b|${phone}|${brand(o)}`, `o${o.npi}`);
+  }
+  for (const g of groups) {
+    const known = g.npis.filter((n) => orgs.has(n));
+    for (const n of known) sets.join(`g${g.pac}`, `o${n}`);
+    if (known.length === 0 && g.states.length === 1 && nameKey(g.name)) add(`n|${nameKey(g.name)}|${g.states[0]}`, `g${g.pac}`);
+  }
+  for (const nodes of byKey.values()) for (const n of nodes) sets.join(nodes[0], n);
 
   const members = Map.groupBy(orgs.values(), (o) => sets.find(`o${o.npi}`)), owners: Owner[] = [];
   for (const [root, own] of Map.groupBy(groups, (g) => sets.find(`g${g.pac}`))) {
@@ -77,12 +98,13 @@ export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map
     const orgsHere = members.get(root) ?? [], bySize = [...own].sort((a, b) => b.clinicians.length - a.clinicians.length || (a.pac < b.pac ? -1 : 1)), main = bySize[0];
     const face = main.npis.map((n) => orgs.get(n)).find(Boolean) ?? orgsHere[0];
     const spots = orgsHere.flatMap((o) => [{ place: placeKey(o.street, o.zip), city: o.city, state: o.state }, ...extra(o.npi)]).filter((x) => x.place);
-    const states = [...new Set([...spots.map((x) => x.state), ...own.flatMap((g) => g.states)])].filter(Boolean).sort();
-    const names = [...own.map((g) => g.name), ...orgsHere.flatMap((o) => [o.name, o.parent])].filter(Boolean).map(nameKey);
+    // Clinicians also bill from other states, so those count only when no office is on file.
+    const states = [...new Set(spots.length ? spots.map((x) => x.state) : own.flatMap((g) => g.states))].filter(Boolean).sort();
+    const names = [face?.name || main.name, ...own.map((g) => g.name), ...orgsHere.flatMap((o) => [o.name, o.parent])].filter(Boolean).map(nameKey);
     const years = orgsHere.map((o) => o.enumerated.slice(0, 4)).filter(Boolean).sort();
     owners.push({
       id: own.map((g) => g.pac).sort((a, b) => Number(a) - Number(b))[0], name: face?.name || main.name, dba: face?.dba ?? "",
-      type: typeOf(names, face?.specialty ?? "", who.size), specialty: specialties[0], specialties,
+      type: typeOf(names, face?.specialty ?? "", specialties.filter((x) => THERAPY.has(x)).reduce((n, x) => n + mix[x], 0) / who.size), specialty: specialties[0], specialties,
       clinicians: who.size, placed: [...who.values()].filter(Boolean).length, services, mix,
       offices: new Set(spots.map((x) => x.place)).size, entities: own.length, states, cities: [...new Set(spots.map((x) => x.city.toUpperCase()))].filter(Boolean).sort(),
       street: [face?.street, face?.street2].filter(Boolean).join(", "), city: face?.city ?? "", state: face?.state ?? main.states[0] ?? "", zip: face?.zip ?? "", phone: face?.phone ?? "",

@@ -16,7 +16,7 @@ export const nameKey = (s: string) => tidy(tidy(s).replace(SUFFIX, " "));
  * not one: buildings hold many practices. `sure` links count toward the owner's
  * size. A matching official name alone does not, because two people can share it.
  */
-export function ownerKeys(o: Org): { key: string; how: string; sure: boolean }[] {
+function ownerKeys(o: Org): { key: string; how: string; sure: boolean }[] {
   const out: { key: string; how: string; sure: boolean }[] = [], name = nameKey(o.name), official = tidy(o.official);
   if (name) out.push({ key: `n|${name}|${o.state}`, how: "the same legal name", sure: true });
   if (official.includes(" ") && o.officialPhone) out.push({ key: `p|${official}|${o.officialPhone}`, how: `the same official, ${o.official}`, sure: true });
