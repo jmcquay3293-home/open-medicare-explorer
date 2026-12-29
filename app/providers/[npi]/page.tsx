@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { loadAudit, type AuditRow, type Billing } from "@/lib/providers/audit";
-import { professionOf } from "@/lib/coding/professions";
+import { isAdvanced, professionOf } from "@/lib/coding/professions";
 import { isValidNpi } from "@/lib/providers/npi";
 import type { Provider } from "@/lib/providers/nppes";
 import type { Verdict } from "@/lib/providers/reconcile";
@@ -84,7 +84,7 @@ function BillingSection({ npi, b, all }: { npi: string; b: Billing; all: boolean
     <section aria-labelledby="billing">
       <h2 id="billing" className="text-lg font-semibold">Original Medicare billing, {b.year}</h2>
       <p className="text-sm text-muted-foreground">{b.use.specialty}, {b.use.city}, {b.use.state} {b.use.zip}. {b.place ? `Payment area: ${b.place.locality_name}, ${b.place.state}.` : "CMS's ZIP file does not give one payment area for this address, so there is no comparison."}</p>
-      {professionOf(b.use.specialty) && <p className="mt-1 text-sm"><Link className="underline" prefetch={false} href={`/coding/${npi}`}>Compare this clinician&apos;s coding pattern with peers</Link></p>}
+      {(professionOf(b.use.specialty) || isAdvanced(b.use.specialty)) && <p className="mt-1 text-sm"><Link className="underline" prefetch={false} href={`/coding/${npi}`}>Compare this clinician&apos;s coding pattern with peers</Link></p>}
       <dl className="num mt-4 flex flex-wrap gap-x-12 gap-y-4">
         <div><dt className="text-sm text-muted-foreground">Total allowed</dt><dd className="text-2xl font-semibold">{dollars(total)}</dd></div>
         <div><dt className="text-sm text-muted-foreground">Services</dt><dd className="text-2xl">{count(b.rows.reduce((s, r) => s + r.services, 0))}</dd></div>

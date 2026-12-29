@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { apiQuery } from "../lib/cms/data-api";
 import { codeSearchUrl, readCodeSearch } from "../lib/coding/search";
-import { professionOf } from "../lib/coding/professions";
+import { professionOf, advancedProfession, groupSpecialty } from "../lib/coding/professions";
 import { toCodingRow, toGroupRow, type NamedRow } from "../lib/coding/rows";
-import { buildLinks, buildPeers, codeMix, percentile, standing, type CodingRow } from "../lib/coding/stats";
+import { buildLinks, buildPeers, codeMix, percentile, standing, type CodingRow, sameClinicians } from "../lib/coding/stats";
 
 const row = (npi: string, code: string, services: number, days: number, x: Partial<NamedRow> = {}): NamedRow =>
   ({ npi, code, services, days, state: "NY", organization: false, drug: false, name: `N${npi}`, city: "Rochester", type: "", facility: false, ...x });
@@ -84,6 +84,31 @@ describe("code search", () => {
   });
 });
 
+describe("nurse practitioners and PAs", () => {
+  it("reads a group's specialty from its physicians only", () => {
+    const g = (o: Record<string, number>) => groupSpecialty(Object.entries(o).map(([k, n]) => [`PRACTITIONER - ${k}`, n]));
+    expect(g({ "ORTHOPEDIC SURGERY": 6, "PHYSICAL THERAPIST IN PRIVATE PRACTICE": 20, "PHYSICIAN ASSISTANT": 30, "ANESTHESIOLOGY": 5 })).toBe("ORTHO");
+    expect(g({ "ORTHOPEDIC SURGERY": 5, "NEUROLOGY": 5 })).toBe("");
+    expect(g({ "NEUROLOGY": 5 })).toBe("");
+    expect(g({ "CARDIOVASCULAR DISEASE (CARDIOLOGY)": 2, "INTERVENTIONAL CARDIOLOGY": 2, "CARDIAC SURGERY": 3 })).toBe("CARD");
+    expect(g({ "NURSE PRACTITIONER": 9 })).toBe("");
+  });
+  it("needs all of a person's groups to agree", () => {
+    expect([["URO"], ["URO", "URO"], ["URO", "GI"], ["URO", ""], ["PT"], []].map((x) => advancedProfession(x).id)).toEqual(["URO-A", "URO-A", "APP", "APP", "APP", "APP"]);
+  });
+});
+
+describe("same clinicians", () => {
+  const y = (year: number, who: string | null) => ({ year, rows: who === null ? null : [...who].map((npi) => ({ npi, drug: false })) });
+  const run = (...ys: ReturnType<typeof y>[]) => { const r = sameClinicians(ys); return r && [r.from, [...r.npis].join("")]; };
+  it("goes back as far as half the team allows", () => {
+    expect(run(y(2019, "ABx"), y(2020, "ABC"), y(2021, "ABCD"), y(2022, "ABCD"))).toEqual([2019, "AB"]);
+    expect(run(y(2019, "A"), y(2020, "ABC"), y(2021, null), y(2022, "ABCD"))).toEqual([2020, "ABC"]);
+    expect(run(y(2019, "A"), y(2020, ""), y(2021, "A"), y(2022, "ABCD"))).toEqual([2021, "A"]);
+    expect(run(y(2021, "x"), y(2022, "A"))).toBeNull();
+  });
+});
+
 describe("CMS rows", () => {
   const raw = { Rndrng_NPI: "1003051665", Rndrng_Prvdr_Ent_Cd: "I", HCPCS_Cd: "97110", Tot_Srvcs: "301", Tot_Bene_Day_Srvcs: "150" };
   it("refuses blanks instead of reading them as zero", () => {
@@ -91,10 +116,11 @@ describe("CMS rows", () => {
     expect(() => toCodingRow({ ...raw, Tot_Srvcs: "" })).toThrow();
     expect(() => toCodingRow({ ...raw, Rndrng_Prvdr_Ent_Cd: undefined })).toThrow();
   });
-  it("keeps reassignments only", () => {
+  it("keeps reassignments, and employment records for PAs", () => {
     const r = { "Individual NPI": 1003265620, "Group PAC ID": 5092721381, "Record Type": "Reassignment", "Individual Total Employer Associations": "4" };
     expect(toGroupRow(r)).toMatchObject({ npi: "1003265620", pacId: "5092721381", total: 4 });
-    expect(toGroupRow({ ...r, "Record Type": "Physician Assistant" })).toBeNull();
+    expect(toGroupRow({ ...r, "Record Type": "Physician Assistant" })).toMatchObject({ pacId: "5092721381" });
+    expect(toGroupRow({ ...r, "Record Type": "" })).toBeNull();
   });
   it("recognizes professions despite CMS's different wording", () => {
     expect(professionOf("Occupational Therapist In Private Practice")?.id).toBe("OT");

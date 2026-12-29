@@ -97,7 +97,7 @@ export const PROVIDER_YEARS: { year: number; uuid: string }[] = [
 ];
 
 /** Raise this when the coding pattern math changes, so it is worked out again. */
-export const CODING_LOADER_REV = 3;
+export const CODING_LOADER_REV = 4;
 export const CODING_SOURCE = {
   dataset: "Coding ranges by specialty",
   version: PROVIDER_SOURCE.version,

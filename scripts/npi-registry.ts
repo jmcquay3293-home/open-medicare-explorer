@@ -17,13 +17,14 @@ import yauzl from "yauzl";
 import { secureUrl } from "../lib/connection";
 import { classify, linker, sizeOwner, type OwnerSize } from "../lib/prospects/classify";
 import { coveredTo, findFiles, NPPES_PAGE } from "../lib/prospects/files";
-import { buildOwners, SIZE, type Owner } from "../lib/prospects/owners";
+import { professionById } from "../lib/coding/professions";
+import { APP, buildOwners, SIZE, type Owner } from "../lib/prospects/owners";
 import { placeKey, placeReader, registryReader, type Org, type Person, type Place } from "../lib/prospects/registry";
 import { ANY_SPECIALTY } from "../lib/prospects/specialties";
 
 export const REGISTRY_DATASET = "New and growing practices (NPI registry)";
 /** Raise this when the matching rules change, so the next build works them out again. */
-export const REGISTRY_REV = 6;
+export const REGISTRY_REV = 7;
 export const SINCE = "2025-01-01";
 const log = (m: string) => console.log(`[npi] ${m}`);
 
@@ -220,7 +221,7 @@ async function storeOwners(db: Client, orgs: Map<string, Org>, places: Map<strin
   const { rows: billed } = await db.query<{ npi: string; specialty: string; services: number }>(
     "SELECT u.npi::text, (array_agg(c.profession ORDER BY u.s DESC))[1] AS specialty, sum(u.s::float8) AS services FROM coding_use c, unnest(c.npis, c.services) u(npi, s) GROUP BY u.npi");
   const tied = new Map(ties.map((t) => [t.pac, t.npis.map((npi, i) => ({ npi, sole: t.sole[i] }))]));
-  const owners = buildOwners(names.map((g) => ({ ...g, clinicians: tied.get(g.pac) ?? [] })), orgs, new Map(billed.map((b) => [b.npi, b])),
+  const owners = buildOwners(names.map((g) => ({ ...g, clinicians: tied.get(g.pac) ?? [] })), orgs, new Map(billed.map((b) => [b.npi, professionById(b.specialty)?.kind === "advanced" ? { ...b, specialty: APP } : b])),
     (npi) => (places.get(npi) ?? []).map((p) => ({ place: placeKey(p.street, p.zip), city: p.city, state: p.state })), growing);
   await db.query("TRUNCATE established_owner");
   const list = (v: string[]) => v.join("\n");

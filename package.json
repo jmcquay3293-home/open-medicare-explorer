@@ -10,7 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "db:setup": "tsx scripts/db-setup.ts",
-    "db:deploy": "tsx scripts/db-setup.ts --deploy",
+    "db:deploy": "node --max-old-space-size=5632 --import tsx scripts/db-setup.ts --deploy",
     "sync:npi": "tsx scripts/npi-registry.ts",
     "verify:prices": "tsx scripts/verify-prices.ts"
   },

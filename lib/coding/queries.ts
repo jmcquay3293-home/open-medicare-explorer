@@ -1,6 +1,6 @@
 import "server-only";
 import { query } from "../db";
-import { PROFESSIONS } from "./professions";
+import { ADVANCED, PROFESSIONS } from "./professions";
 import { SHARES, TEAMS, type CodeSearch } from "./search";
 import type { PeerRow } from "./stats";
 
@@ -27,17 +27,17 @@ export async function choosePeers(profession: string, state: string, national: b
   return { rows: await getPeers(profession, ""), state: "" };
 }
 
-export interface Practice { pac_id: string; name: string; states: string[]; npis: string[] }
+export interface Practice { pac_id: string; name: string; states: string[]; npis: string[]; specialty: string }
 export interface PracticeHit extends Practice { clinicians: number; sole: number }
 
 export const getPractice = async (pac: string): Promise<Practice | null> =>
-  (await query<Practice>("SELECT pac_id::text, name, states, npis FROM practice WHERE pac_id = $1", [pac]))[0] ?? null;
+  (await query<Practice>("SELECT pac_id::text, name, states, npis, specialty FROM practice WHERE pac_id = $1", [pac]))[0] ?? null;
 
 export const getPracticeClinicians = (pac: string) =>
   query<{ npi: string; sole: boolean; basis: number }>("SELECT npi::text, sole, basis FROM practice_clinician WHERE pac_id = $1 ORDER BY npi", [pac]);
 
 export const getPracticesOf = (npi: string) =>
-  query<Practice>("SELECT p.pac_id::text, p.name, p.states, p.npis FROM practice_clinician c JOIN practice p USING (pac_id) WHERE c.npi = $1 ORDER BY p.name", [npi]);
+  query<Practice>("SELECT p.pac_id::text, p.name, p.states, p.npis, p.specialty FROM practice_clinician c JOIN practice p USING (pac_id) WHERE c.npi = $1 ORDER BY p.name", [npi]);
 
 export interface Biller {
   kind: "practice" | "individual" | "organization"; id: string; name: string; city: string; states: string[]; npis: string[];
@@ -60,7 +60,8 @@ const USES = `uses AS MATERIALIZED (
   SELECT u.npi, sum(u.s::float8) AS s, sum(u.d::float8) AS d, bit_or(1 << (array_position($1::text[], c.hcpcs_code) - 1)) AS bits
   FROM coding_use c, unnest(c.npis, c.services, c.days) u(npi, s, d)
   WHERE c.hcpcs_code = ANY($1) AND c.profession = ANY($2) AND ($3 = '' OR c.state = $3) GROUP BY u.npi)`;
-const scope = (f: CodeSearch) => [f.codes, f.profession ? [f.profession.id] : PROFESSIONS.map((p) => p.id), f.state];
+/** A physician specialty brings its nurse practitioners and PAs along, so a practice's total is whole. */
+const scope = (f: CodeSearch) => [f.codes, f.profession ? [f.profession.id, ...ADVANCED.filter((p) => p.of === f.profession!.id).map((p) => p.id)] : PROFESSIONS.map((p) => p.id), f.state];
 
 export const getCodeTotals = async (f: CodeSearch): Promise<CodeTotals> =>
   (await query<CodeTotals>(
@@ -97,7 +98,7 @@ export const PRACTICE_LIMIT = 50;
 export async function searchPractices(q: string): Promise<{ hits: PracticeHit[]; more: boolean }> {
   const npi = /^\d{10}$/.test(q);
   const hits = await query<PracticeHit>(
-    `SELECT p.pac_id::text, p.name, p.states, p.npis, count(*)::int AS clinicians, count(*) FILTER (WHERE c.sole)::int AS sole
+    `SELECT p.pac_id::text, p.name, p.states, p.npis, p.specialty, count(*)::int AS clinicians, count(*) FILTER (WHERE c.sole)::int AS sole
      FROM practice p JOIN practice_clinician c USING (pac_id)
      WHERE ${npi ? "$1 = ANY(p.npis)" : "p.name ILIKE $1"} GROUP BY p.pac_id ORDER BY sole DESC, p.name LIMIT ${PRACTICE_LIMIT + 1}`,
     [npi ? q : `%${q.replace(/[\\%_]/g, "\\$&")}%`]);

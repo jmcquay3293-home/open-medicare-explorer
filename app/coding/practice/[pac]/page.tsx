@@ -8,10 +8,10 @@ import { Trend } from "@/components/trend";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { PROVIDER_SOURCE } from "@/lib/cms/sources";
 import { npiYears, rowsForNpis } from "@/lib/coding/live";
-import { professionOf, PROFESSIONS, type Profession } from "@/lib/coding/professions";
+import { advancedProfession, inText, isAdvanced, professionOf, PROFESSIONS, type Profession } from "@/lib/coding/professions";
 import { choosePeers, getDescriptions, getPractice, getPracticeClinicians } from "@/lib/coding/queries";
 import type { NamedRow } from "@/lib/coding/rows";
-import { codeMix } from "@/lib/coding/stats";
+import { codeMix, sameClinicians } from "@/lib/coding/stats";
 import { getLiveDataset } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Practice coding pattern", robots: { index: false } };
@@ -38,9 +38,11 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
     return down("Medicare's billing data");
   }
 
-  const people = Map.groupBy(rows, (r) => professionOf(r.type)?.id ?? "");
+  // Everyone counted here bills through this group alone, so its specialty is theirs.
+  const apps = advancedProfession([practice.specialty]), idOf = (type: string) => (isAdvanced(type) ? apps : professionOf(type))?.id ?? "";
+  const people = Map.groupBy(rows, (r) => idOf(r.type));
   const choices = PROFESSIONS.map((p) => ({ p, rows: people.get(p.id) ?? [] })).map((x) => ({ ...x, npis: new Set(x.rows.map((r) => r.npi)).size })).filter((x) => x.npis > 0).sort((a, b) => b.npis - a.npis);
-  const pick = choices.find((x) => x.p.id === query.prof) ?? choices[0];
+  const pick = choices.find((x) => x.p.id === query.prof) ?? choices.find((x) => x.p.kind !== "advanced") ?? choices[0];
   const head = (
     <div>
       <p className="text-sm"><Link href="/coding" className="underline">Coding patterns</Link></p>
@@ -71,10 +73,10 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
     <div className="space-y-10">
       {head}
       <section aria-labelledby="mix">
-        <h2 id="mix" className="text-lg font-semibold">Estimated code mix, {pick.p.name.toLowerCase()}, {live.version}</h2>
-        {choices.length > 1 && <p className="text-sm">Also here: {choices.filter((x) => x !== pick).map((x, i) => <span key={x.p.id}>{i > 0 && ", "}<Link className="underline" prefetch={false} href={`/coding/practice/${pac}?prof=${x.p.id}`}>{x.p.name.toLowerCase()} ({count(x.npis)})</Link></span>)}</p>}
+        <h2 id="mix" className="text-lg font-semibold">Estimated code mix, {inText(pick.p)}, {live.version}</h2>
+        {choices.length > 1 && <p className="text-sm">Also here: {choices.filter((x) => x !== pick).map((x, i) => <span key={x.p.id}>{i > 0 && ", "}<Link className="underline" prefetch={false} href={`/coding/practice/${pac}?prof=${x.p.id}`}>{inText(x.p)} ({count(x.npis)})</Link></span>)}</p>}
         <p className="text-sm text-muted-foreground">{count(mix.services)} services from {count(pick.npis)} {pick.npis === 1 ? "clinician" : "clinicians"}.</p>
-        <PeerNote rows={peers.rows} state={peers.state} name={pick.p.name} href={states.length === 1 && (peers.state || query.peers === "us") ? { state: url({}), us: url({ peers: "us" }) } : null} />
+        <PeerNote rows={peers.rows} state={peers.state} name={inText(pick.p)} href={states.length === 1 && (peers.state || query.peers === "us") ? { state: url({}), us: url({ peers: "us" }) } : null} />
         <GroupTable mix={mix} peers={peers.rows} names={names} team={pick.npis} />
         <Missing mix={mix} peers={peers.rows} names={names} />
       </section>
@@ -95,14 +97,19 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
 }
 
 async function PracticeTrend({ npis, profession }: { npis: string[]; profession: Profession }) {
-  const years = (await npiYears(npis)).map(({ year, rows }) => {
-    const own = rows?.filter((r) => professionOf(r.type)?.id === profession.id);
-    return { year, mix: own ? codeMix(own) : null, clinicians: new Set(own?.filter((r) => !r.drug).map((r) => r.npi)).size };
+  const fits = (type: string) => (profession.kind === "advanced" ? isAdvanced(type) : professionOf(type)?.id === profession.id);
+  const all = (await npiYears(npis)).map(({ year, rows }) => ({ year, rows: rows && rows.filter((r) => fits(r.type)) }));
+  const same = sameClinicians(all);
+  if (!same) return null;
+  const years = all.filter((y) => y.year >= same.from).map(({ year, rows }) => {
+    const own = rows?.filter((r) => same.npis.has(r.npi));
+    return { year, mix: own ? codeMix(own) : null, clinicians: same.npis.size };
   });
   let names;
   try { names = await getDescriptions([...new Set(years.flatMap((y) => y.mix?.codes.map((c) => c.code) ?? []))]); } catch (e) {
     console.error("trend names failed", e);
     names = new Map<string, string>();
   }
-  return <Trend years={years} names={names} team={npis.length} />;
+  const n = same.npis.size;
+  return <Trend years={years} names={names} note={`Follows only the ${count(n)} of ${count(npis.length)} clinicians who billed Medicare in every year shown, so hiring and departures cannot move the lines. Some may have worked for another practice in the earlier years.`} />;
 }

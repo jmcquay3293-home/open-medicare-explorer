@@ -7,7 +7,7 @@ export const OWNER_TYPES = [
 export const OWNER_SPECIALTIES = [
   { id: "PT", name: "Physical therapy" }, { id: "OT", name: "Occupational therapy" }, { id: "SLP", name: "Speech therapy" }, { id: "POD", name: "Podiatry" }, { id: "ORTHO", name: "Orthopedics" },
   { id: "FM", name: "Family medicine" }, { id: "CARD", name: "Cardiology" }, { id: "GI", name: "Gastroenterology" }, { id: "URO", name: "Urology" },
-  { id: "AUD", name: "Audiology" }, { id: "RD", name: "Dietitians" },
+  { id: "APP", name: "NPs and PAs" }, { id: "AUD", name: "Audiology" }, { id: "RD", name: "Dietitians" },
 ] as const;
 export const OWNER_SIZES = [
   { id: "5-49", name: "5 to 49 clinicians", min: 5, max: 49 }, { id: "5-14", name: "5 to 14", min: 5, max: 14 }, { id: "15-49", name: "15 to 49", min: 15, max: 49 },

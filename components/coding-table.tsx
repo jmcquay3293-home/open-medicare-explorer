@@ -88,7 +88,7 @@ const CodeCell = ({ code, names }: { code: string; names: Map<string, string> })
 export function PeerNote({ rows, state, name, href, chart }: { rows: PeerRow[]; state: string; name: string; chart?: boolean; href: { state: string; us: string } | null }) {
   return (
     <p className="text-sm text-muted-foreground">
-      Peers are the {count(rows[0]?.peers ?? 0)} {name.toLowerCase()} with billing on file {state ? `in ${state}` : "nationwide"}.
+      Peers are the {count(rows[0]?.peers ?? 0)} {name} with billing on file {state ? `in ${state}` : "nationwide"}.
       {href && <> Compare with <Link className="underline" prefetch={false} href={state ? href.us : href.state}>{state ? "the whole country" : "the state"}</Link>.</>}
       {chart && " In the chart, the band is the middle 80% of peers who have the code on file, the line is their median, and the dot is this result."}
     </p>
@@ -110,7 +110,8 @@ export const missingCodes = (peers: PeerRow[]) => peers.filter((p) => p.billers 
 
 const LIMITS: Record<Profession["kind"], string> = {
   therapy: "Original Medicare office and private practice billing only. Therapy billed by nursing homes, hospitals and home health agencies is not here.",
-  physician: "Original Medicare only. Work a physician does in a hospital is included, but the hospital's own charges are not. Nurse practitioners and physician assistants who bill under their own NPI are not counted, so a practice can look smaller than it is.",
+  physician: "Original Medicare only. Work a physician does in a hospital is included, but the hospital's own charges are not. Nurse practitioners and PAs are shown apart, because CMS does not state their specialty.",
+  advanced: "Original Medicare only. CMS gives nurse practitioners and PAs no specialty, so theirs comes from the physicians in the group they bill through. Visits billed under a physician's NPI (\"incident to\") count for the physician, not here.",
   facility: "Original Medicare only. These are the centers' own charges. The surgeons bill separately.",
 };
 export function Cautions({ group, kind }: { group?: boolean; kind: Profession["kind"] }) {

@@ -23,6 +23,8 @@ const CUSTOMERS: [RegExp, string, string[]?][] = [
 export const customerName = (name: string, states: string[]): string =>
   CUSTOMERS.find(([re, , only]) => re.test(nameKey(name)) && (!only || only.some((s) => states.includes(s))))?.[1] ?? "";
 
+/** Nurse practitioners and PAs count toward size, but do not make a practice multi-specialty. */
+export const APP = "APP";
 const THERAPY = new Set(["PT", "OT", "SLP"]), CARE = new Set(["POD", "ORTHO", "FM", "CARD", "GI", "URO"]);
 /** Smaller owners are left out to save space. */
 export const MIN_CLINICIANS = 3, SIZE: [number, number] = [5, 49];
@@ -94,7 +96,7 @@ export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map
     const mix: Record<string, number> = {};
     let services = 0;
     for (const [npi, sole] of who) { const p = people.get(npi)!; mix[p.specialty] = (mix[p.specialty] ?? 0) + 1; if (sole) services += p.services; }
-    const specialties = Object.keys(mix).sort((a, b) => mix[b] - mix[a] || a.localeCompare(b));
+    const specialties = Object.keys(mix).sort((a, b) => Number(a === APP) - Number(b === APP) || mix[b] - mix[a] || a.localeCompare(b)), stated = who.size - (mix[APP] ?? 0);
     const orgsHere = members.get(root) ?? [], bySize = [...own].sort((a, b) => b.clinicians.length - a.clinicians.length || (a.pac < b.pac ? -1 : 1)), main = bySize[0];
     const face = main.npis.map((n) => orgs.get(n)).find(Boolean) ?? orgsHere[0];
     const spots = orgsHere.flatMap((o) => [{ place: placeKey(o.street, o.zip), city: o.city, state: o.state }, ...extra(o.npi)]).filter((x) => x.place);
@@ -104,7 +106,7 @@ export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map
     const years = orgsHere.map((o) => o.enumerated.slice(0, 4)).filter(Boolean).sort();
     owners.push({
       id: own.map((g) => g.pac).sort((a, b) => Number(a) - Number(b))[0], name: face?.name || main.name, dba: face?.dba ?? "",
-      type: typeOf(names, face?.specialty ?? "", specialties.filter((x) => THERAPY.has(x)).reduce((n, x) => n + mix[x], 0) / who.size), specialty: specialties[0], specialties,
+      type: typeOf(names, face?.specialty ?? "", specialties.filter((x) => THERAPY.has(x)).reduce((n, x) => n + mix[x], 0) / Math.max(stated, 1)), specialty: specialties[0], specialties,
       clinicians: who.size, placed: [...who.values()].filter(Boolean).length, services, mix,
       offices: new Set(spots.map((x) => x.place)).size, entities: own.length, states, cities: [...new Set(spots.map((x) => x.city.toUpperCase()))].filter(Boolean).sort(),
       street: [face?.street, face?.street2].filter(Boolean).join(", "), city: face?.city ?? "", state: face?.state ?? main.states[0] ?? "", zip: face?.zip ?? "", phone: face?.phone ?? "",
@@ -118,7 +120,8 @@ export function buildOwners(groups: Group[], orgs: Map<string, Org>, people: Map
   const half = new Map([...Map.groupBy(owners.filter((o) => o.clinicians >= SIZE[0] && o.clinicians <= SIZE[1] && o.placed * 2 >= o.clinicians), (o) => o.specialty)].map(([s, l]) => [s, l.map((o) => o.services).sort((a, b) => a - b)[l.length >> 1]]));
   for (const o of owners) {
     if (o.offices >= 2) o.fit.push(`${o.offices} offices`);
-    if (o.specialties.length >= 2) o.fit.push(`${o.specialties.length} specialties`);
+    const kinds = o.specialties.filter((s) => s !== APP).length;
+    if (kinds >= 2) o.fit.push(`${kinds} specialties`);
     if (o.entities >= 2) o.fit.push(`${o.entities} billing groups`);
     if (o.services > 0 && o.services >= (half.get(o.specialty) ?? Infinity)) o.fit.push("High Medicare volume");
     if (o.growing > 0) o.fit.push("May be expanding");

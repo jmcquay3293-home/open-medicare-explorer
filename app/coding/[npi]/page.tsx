@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { Alert, Cautions, CodingTable, count, Missing, missingCodes, PeerNote } from "@/components/coding-table";
 import { Trend } from "@/components/trend";
 import { clinicianYears } from "@/lib/coding/live";
-import { professionOf } from "@/lib/coding/professions";
+import { advancedProfession, inText, isAdvanced, professionOf } from "@/lib/coding/professions";
 import { choosePeers, getDescriptions, getPracticesOf } from "@/lib/coding/queries";
 import { codeMix } from "@/lib/coding/stats";
 import { isValidNpi } from "@/lib/providers/npi";
@@ -23,17 +23,19 @@ export default async function ClinicianCoding({ params, searchParams }: PageProp
   const profile = <Link className="underline" href={`/providers/${npi}`} prefetch={false}>provider page</Link>;
 
   if (!latest.rows) return <div className="space-y-4">{Back}<h1 className="text-2xl font-semibold tracking-tight">NPI {npi}</h1><Alert>Medicare&apos;s billing data is not responding. Please try again in a minute.</Alert></div>;
-  const mix = codeMix(latest.rows), who = latest.rows[0], profession = who && professionOf(who.type);
-  if (!who || !profession || mix.codes.length === 0) return (
+  const mix = codeMix(latest.rows), who = latest.rows[0], advanced = who && isAdvanced(who.type);
+  if (!who || !(advanced || professionOf(who.type)) || mix.codes.length === 0) return (
     <div className="space-y-4">{Back}<h1 className="text-2xl font-semibold tracking-tight">{who?.name || `NPI ${npi}`}</h1>
-      <p className="max-w-3xl">{who && !profession
+      <p className="max-w-3xl">{who && !advanced && !professionOf(who.type)
         ? <>CMS lists this provider as {who.type}. Coding patterns do not cover that specialty. See the {profile} for their billing.</>
         : <>CMS published no billing under this NPI for {latest.year}. For a group that is normal, because CMS lists billing under each clinician. Try searching for the group by name, or see the {profile}.</>}</p></div>
   );
 
-  let peers, practices, names;
+  let peers, practices, names, profession;
   try {
-    [peers, practices] = await Promise.all([choosePeers(profession.id, who.state, national), getPracticesOf(npi)]);
+    practices = await getPracticesOf(npi);
+    profession = professionOf(who.type) ?? advancedProfession(practices.map((p) => p.specialty));
+    peers = await choosePeers(profession.id, who.state, national);
     names = await getDescriptions([...new Set([...years.flatMap((y) => (y.rows ?? []).map((r) => r.code)), ...missingCodes(peers.rows)])]);
   } catch (e) {
     console.error("clinician coding failed", e);
@@ -50,7 +52,7 @@ export default async function ClinicianCoding({ params, searchParams }: PageProp
       <section aria-labelledby="mix">
         <h2 id="mix" className="text-lg font-semibold">Code mix, {latest.year}</h2>
         <p className="text-sm text-muted-foreground">{count(mix.services)} services on file.</p>
-        <PeerNote chart rows={peers.rows} state={peers.state} name={profession.name} href={peers.state || national ? { state: `/coding/${npi}`, us: `/coding/${npi}?peers=us` } : null} />
+        <PeerNote chart rows={peers.rows} state={peers.state} name={inText(profession)} href={peers.state || national ? { state: `/coding/${npi}`, us: `/coding/${npi}?peers=us` } : null} />
         <CodingTable mix={mix} peers={peers.rows} names={names} />
         <Missing mix={mix} peers={peers.rows} names={names} />
       </section>

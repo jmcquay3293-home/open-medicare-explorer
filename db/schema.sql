@@ -118,8 +118,10 @@ CREATE TABLE IF NOT EXISTS practice (
   name   text NOT NULL,
   states text[] NOT NULL,
   npis   text[] NOT NULL,                         -- Type 2 NPIs; empty when CMS no longer lists the enrollment
-  city   text NOT NULL DEFAULT ''                 -- where most of its linked clinicians bill
+  city   text NOT NULL DEFAULT '',                -- where most of its linked clinicians bill
+  specialty text NOT NULL DEFAULT ''              -- what over half of its physicians do, when we cover it
 );
+ALTER TABLE practice ADD COLUMN IF NOT EXISTS specialty text NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS practice_clinician (
   npi    bigint NOT NULL,
   pac_id bigint NOT NULL REFERENCES practice ON DELETE CASCADE,

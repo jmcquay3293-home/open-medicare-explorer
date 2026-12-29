@@ -155,3 +155,21 @@ export function buildLinks(lists: GroupRow[][], later: GroupRow[], billedIn: Map
     clinicians, check, usedLater,
   };
 }
+
+/**
+ * The clinicians with billing in every year from `from` on. Following only them
+ * keeps hiring and departures from looking like a change in coding. The span is
+ * the longest that still keeps half of the team, or else the largest group.
+ * Years CMS did not answer for are skipped.
+ */
+export function sameClinicians(years: { year: number; rows: Pick<CodingRow, "npi" | "drug">[] | null }[]): { from: number; npis: Set<string> } | null {
+  const known = years.filter((y) => y.rows).map((y) => ({ year: y.year, npis: new Set(y.rows!.filter((r) => !r.drug).map((r) => r.npi)) }));
+  const team = known.at(-1)?.npis ?? new Set<string>();
+  let best: { from: number; npis: Set<string> } | null = null;
+  for (let i = 0; i + 1 < known.length; i++) {
+    const npis = new Set([...team].filter((n) => known.slice(i).every((y) => y.npis.has(n))));
+    if (npis.size > (best?.npis.size ?? 0)) best = { from: known[i].year, npis };
+    if (npis.size > 0 && npis.size * 2 >= team.size) break;
+  }
+  return best;
+}

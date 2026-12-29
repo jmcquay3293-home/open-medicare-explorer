@@ -7,7 +7,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
-import { PROFESSIONS, type Profession } from "@/lib/coding/professions";
+import { inText, PROFESSIONS, type Profession } from "@/lib/coding/professions";
 import { BILLER_PAGE, getCodeTotals, getDescriptions, getPeers, rankBillers, searchPractices, type Biller, type CodeTotals, type PracticeHit } from "@/lib/coding/queries";
 import { codeSearchUrl, MATCHES, MAX_CODES, readCodeSearch, SHARES, SORTS, TEAMS, type CodeSearch } from "@/lib/coding/search";
 import type { PeerRow } from "@/lib/coding/stats";
@@ -16,7 +16,7 @@ import { STATES } from "@/lib/states";
 
 export const metadata: Metadata = { title: "Coding patterns", description: "How therapists and outpatient physicians code for Medicare, compared with their peers." };
 
-const KINDS = [{ id: "therapy", name: "Therapy and allied health" }, { id: "physician", name: "Physicians" }, { id: "facility", name: "Facilities" }] as const;
+const KINDS = [{ id: "therapy", name: "Therapy and allied health" }, { id: "physician", name: "Physicians" }, { id: "advanced", name: "Nurse practitioners and PAs" }, { id: "facility", name: "Facilities" }] as const;
 
 export default async function CodingPage({ searchParams }: PageProps<"/coding">) {
   const p = await searchParams;
@@ -94,7 +94,7 @@ async function Practices({ q, digits }: { q: string; digits: string }) {
 
 async function Finder({ s }: { s: CodeSearch }) {
   if (s.bad.length > 0) return <Alert>{s.codes.length === MAX_CODES ? `Enter up to ${MAX_CODES} codes at a time.` : `${s.bad.join(", ")} ${s.bad.length === 1 ? "is not a code" : "are not codes"}. Codes have 5 characters, such as 97110.`}</Alert>;
-  const where = s.state || "the whole country", who = s.profession?.name.toLowerCase() ?? "all specialties here";
+  const where = s.state || "the whole country", who = s.profession ? `${inText(s.profession)}${s.profession.kind === "physician" ? " with their NPs and PAs" : ""}` : "all specialties here";
   let peers: PeerRow[] = [], rows: Biller[] = [], totals: CodeTotals | undefined, names = new Map<string, string>();
   try {
     if (s.profession) peers = await getPeers(s.profession.id, s.state);
@@ -112,7 +112,7 @@ async function Finder({ s }: { s: CodeSearch }) {
       {!single && <ul className="num text-sm">{s.codes.map((c) => <li key={c}><span className="font-medium">{c}</span> {names.get(c)}</li>)}</ul>}
       <div className="max-w-3xl space-y-1 text-sm text-muted-foreground">
         <p>{count(totals.services)} services on file.{totals.unplacedClinicians > 0 && <> {pct(totals.unplacedServices / totals.services)} came from {count(totals.unplacedClinicians)} {totals.unplacedClinicians === 1 ? "clinician" : "clinicians"} whose group is unclear, usually because they had more than one. They count only in the high end, which can include the same service for more than one practice.</>}</p>
-        <p>Share of mix is these codes divided by everything the counted clinicians billed, drugs left out. {s.sort === "least" || s.share === "only" ? "Medicare hides services to 10 or fewer patients per clinician, so a practice may bill more, or other codes, than shown." : "Order shows volume or mix, not quality or a problem."}{peer && ` For one clinician who bills it, ${s.codes[0]} is usually ${pct(peer.share[0])} to ${pct(peer.share[2])} of services.`}</p>
+        <p>Share of mix is these codes divided by everything the counted clinicians billed, drugs left out. {s.sort === "least" || s.share === "only" ? "Medicare hides services to 10 or fewer patients per clinician, so a practice may bill more, or other codes, than shown." : "Order shows volume or mix, not quality or a problem."}{peer && ` For one ${s.profession?.kind === "physician" ? "physician" : "clinician"} who bills it, ${s.codes[0]} is usually ${pct(peer.share[0])} to ${pct(peer.share[2])} of services.`}</p>
       </div>
       {found === 0 ? <Alert>{s.page > 1 ? "There is nothing on this page." : "No practice fits. Try a lower share, any size, or fewer codes."}</Alert> : <>
         <p className="font-medium">{count(found)} {found === 1 ? "result" : "results"}</p>
@@ -144,11 +144,11 @@ async function Finder({ s }: { s: CodeSearch }) {
 
 async function Overview({ s, profession, peers }: { s: CodeSearch; profession: Profession; peers: PeerRow[] }) {
   const state = s.state;
-  if (peers.length === 0) return <Alert>Too few {profession.name.toLowerCase()} bill Medicare {state ? `in ${state} ` : ""}to describe a pattern.</Alert>;
+  if (peers.length === 0) return <Alert>Too few {inText(profession)} bill Medicare {state ? `in ${state} ` : ""}to describe a pattern.</Alert>;
   const top = peers.slice(0, 15), names = await getDescriptions(top.map((r) => r.code));
   return (
     <div className="space-y-3 pt-2">
-      <h3 className="font-semibold">Most billed codes: {profession.name.toLowerCase()}, {state || "nationwide"}, 2024</h3>
+      <h3 className="font-semibold">Most billed codes: {inText(profession)}, {state || "nationwide"}, 2024</h3>
       <p className="max-w-3xl text-sm text-muted-foreground">From {count(peers[0].peers)} {profession.kind === "facility" ? "centers" : "clinicians"} with billing on file. The usual ranges run from the 10th to the 90th percentile of those who have the code on file.</p>
       <Table className="num min-w-[48rem]">
         <thead><TableRow><TableHead>Code</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Share of all services</TableHead><TableHead className="text-right">{profession.kind === "facility" ? "Centers" : "Clinicians"} with this code</TableHead><TableHead className="text-right">Usual share for one</TableHead><TableHead className="pr-0 text-right">Usual count per patient day</TableHead></TableRow></thead>
