@@ -69,7 +69,7 @@ export default async function Methodology() {
       </section>
       <section className="space-y-3">
         <H>Coding patterns</H>
-        <p>These pages cover physical and occupational therapists, speech-language pathologists, audiologists and dietitians. The numbers come from the same 2024 billing data as the provider pages.</p>
+        <p>These pages cover therapists, audiologists, dietitians, podiatrists, orthopedic surgeons, family physicians, cardiologists, gastroenterologists, urologists and surgery centers. Cardiology includes interventional, electrophysiology and heart failure specialists. Medicare has no urgent care specialty. The numbers come from the same 2024 billing data as the provider pages.</p>
         <ul className="list-disc space-y-2 pl-5">
           <li><strong>Share of services.</strong> A code&apos;s services divided by all of the clinician&apos;s services on file, drugs excluded. Timed therapy codes count one service per 15-minute unit, and other codes count one per session, so a share is not a share of time.</li>
           <li><strong>Per patient day.</strong> Services divided by patient days. One patient seen on one day is one patient day.</li>
@@ -79,7 +79,7 @@ export default async function Methodology() {
           <li><strong>Unclear clinicians.</strong> Everyone else with a group is left out of group totals instead of being guessed at or split. The practice ranking shows how high each total would go if all of its unclear clinicians&apos; services belonged to it.</li>
           <li><strong>Group comparison.</strong> A group&apos;s share is compared with all peers added together, because a range of single clinicians would not be a fair test for a team.</li>
           <li><strong>Group NPIs.</strong> These come from the April 2026 enrollment file, so groups that closed before then may have none.</li>
-          <li><strong>What is missing.</strong> Therapy billed by nursing homes, hospitals, rehabilitation agencies and home health agencies is not in this data. Neither are modifiers for individual clinicians.</li>
+          <li><strong>What is missing.</strong> Therapy billed by nursing homes, hospitals, rehabilitation agencies and home health agencies is not in this data. Neither are modifiers for individual clinicians. Nurse practitioners and physician assistants bill under their own specialty, so physician group totals leave them out.</li>
         </ul>
       </section>
       <section className="space-y-3">
@@ -93,7 +93,7 @@ export default async function Methodology() {
           <li><strong>Officials.</strong> A match on an official needs the same phone number, or the same name, state and specialty. Two people can still share a name.</li>
           <li><strong>Owner size.</strong> The larger of two counts, across every registration with the same legal name in the state, the same phone number, or the same official and official&apos;s phone. A match on an official&apos;s name alone is shown as possible and not counted.</li>
           <li><strong>Address count.</strong> Clinicians of the same specialty whose own registration lists one of the owner&apos;s street addresses, ignoring the suite. In a medical building, some belong to other practices.</li>
-          <li><strong>Medicare count.</strong> Therapists, audiologists and dietitians that CMS&apos;s 2024 to 2026 records tie to the owner&apos;s practices. Some have since left, and some also work elsewhere.</li>
+          <li><strong>Medicare count.</strong> Clinicians in the specialties above that CMS&apos;s 2024 to 2026 records tie to the owner&apos;s practices. Some have since left, and some also work elsewhere.</li>
           <li><strong>Unknown size.</strong> Nobody is on file yet, or there is one person and a possible second practice. Unknown is never treated as solo.</li>
           <li><strong>Limits.</strong> Registration can come months before opening or long after. The registry does not say how big a practice is, whether it is open, or what software it uses.</li>
         </ul>

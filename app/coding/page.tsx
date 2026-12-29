@@ -14,9 +14,10 @@ import type { PeerRow } from "@/lib/coding/stats";
 import { isValidNpi } from "@/lib/providers/npi";
 import { STATES } from "@/lib/states";
 
-export const metadata: Metadata = { title: "Coding patterns", description: "How therapists, audiologists and dietitians code for Medicare, compared with their peers." };
+export const metadata: Metadata = { title: "Coding patterns", description: "How therapists and outpatient physicians code for Medicare, compared with their peers." };
 
 const FIRST = 50;
+const KINDS = [{ id: "therapy", name: "Therapy and allied health" }, { id: "physician", name: "Physicians" }, { id: "facility", name: "Facilities" }] as const;
 
 export default async function CodingPage({ searchParams }: PageProps<"/coding">) {
   const p = await searchParams;
@@ -30,7 +31,7 @@ export default async function CodingPage({ searchParams }: PageProps<"/coding">)
     <div className="space-y-10">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Coding patterns</h1>
-        <p className="mt-1 max-w-2xl text-muted-foreground">See which codes allied health clinicians bill to Original Medicare, how a clinician or practice compares with peers, and which practices bill a code most.</p>
+        <p className="mt-1 max-w-2xl text-muted-foreground">See which codes therapists and outpatient physicians bill to Original Medicare, how a clinician or practice compares with peers, and which practices bill a code most.</p>
       </div>
 
       <section aria-labelledby="compare" className="space-y-3">
@@ -46,12 +47,12 @@ export default async function CodingPage({ searchParams }: PageProps<"/coding">)
       <section aria-labelledby="find" className="space-y-3">
         <h2 id="find" className="text-lg font-semibold">Find who bills a code</h2>
         <Form action="/coding" key={`${profession.id}${state}${code}`} className="grid items-end gap-4 rounded-md border bg-card p-4 sm:grid-cols-[1fr_10rem_10rem_auto] sm:p-6">
-          <div className="space-y-1.5"><Label htmlFor="prof">Profession</Label><NativeSelect id="prof" name="prof" defaultValue={profession.id}>{PROFESSIONS.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</NativeSelect></div>
+          <div className="space-y-1.5"><Label htmlFor="prof">Specialty</Label><NativeSelect id="prof" name="prof" defaultValue={profession.id}>{KINDS.map((k) => <optgroup key={k.id} label={k.name}>{PROFESSIONS.filter((x) => x.kind === k.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>)}</NativeSelect></div>
           <div className="space-y-1.5"><Label htmlFor="state">State</Label><NativeSelect id="state" name="state" defaultValue={state}><option value="">Whole country</option>{STATES.map((s) => <option key={s}>{s}</option>)}</NativeSelect></div>
           <div className="space-y-1.5"><Label htmlFor="code">Code</Label><Input id="code" name="code" defaultValue={code} placeholder={profession.sample} maxLength={5} autoComplete="off" /></div>
           <SubmitButton label="Show" busy="Loading…" />
         </Form>
-        <p className="text-sm text-muted-foreground">Leave the code empty to see the most common codes. Pick a state and a code to rank practices.</p>
+        <p className="text-sm text-muted-foreground">Leave the code empty to see the most common codes. Pick a state and a code to rank practices. Medicare has no urgent care specialty, so those clinicians are listed under their own.</p>
         <div aria-live="polite">{!q && <Finder profession={profession} state={state} code={code} all={one(p.all) === "1"} />}</div>
       </section>
     </div>
@@ -68,7 +69,7 @@ async function Practices({ q, digits }: { q: string; digits: string }) {
     return <Alert>The database is not responding. Please try again in a minute.</Alert>;
   }
   if (npi) redirect(found.hits.length === 1 ? `/coding/practice/${found.hits[0].pac_id}` : `/coding/${digits}`);
-  if (found.hits.length === 0) return <Alert>No practice with allied health billing matches “{q}”. CMS lists legal business names, which may differ from the name on the door.</Alert>;
+  if (found.hits.length === 0) return <Alert>No practice in these specialties matches “{q}”. CMS lists legal business names, which may differ from the name on the door.</Alert>;
   return (
     <>
       <p className="text-sm text-muted-foreground">{found.more ? `First ${found.hits.length} matches. Type more of the name to narrow the list.` : `${found.hits.length} ${found.hits.length === 1 ? "match" : "matches"}.`}</p>
@@ -140,9 +141,9 @@ async function Overview({ profession, state, peers }: { profession: Profession; 
   return (
     <div className="space-y-3 pt-2">
       <h3 className="font-semibold">Most billed codes: {profession.name.toLowerCase()}, {state || "nationwide"}, 2024</h3>
-      <p className="max-w-3xl text-sm text-muted-foreground">From {count(peers[0].peers)} clinicians with individual billing on file. The usual ranges run from the 10th to the 90th percentile of clinicians who have the code on file.</p>
+      <p className="max-w-3xl text-sm text-muted-foreground">From {count(peers[0].peers)} {profession.kind === "facility" ? "centers" : "clinicians"} with billing on file. The usual ranges run from the 10th to the 90th percentile of those who have the code on file.</p>
       <Table className="num min-w-[48rem]">
-        <thead><TableRow><TableHead>Code</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Share of all services</TableHead><TableHead className="text-right">Clinicians with this code</TableHead><TableHead className="text-right">Usual share for a clinician</TableHead><TableHead className="pr-0 text-right">Usual count per patient day</TableHead></TableRow></thead>
+        <thead><TableRow><TableHead>Code</TableHead><TableHead className="text-right">Services</TableHead><TableHead className="text-right">Share of all services</TableHead><TableHead className="text-right">{profession.kind === "facility" ? "Centers" : "Clinicians"} with this code</TableHead><TableHead className="text-right">Usual share for one</TableHead><TableHead className="pr-0 text-right">Usual count per patient day</TableHead></TableRow></thead>
         <tbody>{top.map((r) => (
           <TableRow key={r.code}>
             <TableCell className="max-w-64">{state ? <Link className="font-medium underline" prefetch={false} href={`/coding?${new URLSearchParams({ prof: profession.id, state, code: r.code })}`}>{r.code}</Link> : <span className="font-medium">{r.code}</span>} <span className="text-muted-foreground">{names.get(r.code)}</span></TableCell>

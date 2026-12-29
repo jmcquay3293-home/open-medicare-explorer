@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
+import type { Profession } from "@/lib/coding/professions";
 import { standing, type Mix, type PeerRow } from "@/lib/coding/stats";
 
 export const count = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 0 });
@@ -87,9 +88,9 @@ const CodeCell = ({ code, names }: { code: string; names: Map<string, string> })
 export function PeerNote({ rows, state, name, href, chart }: { rows: PeerRow[]; state: string; name: string; chart?: boolean; href: { state: string; us: string } | null }) {
   return (
     <p className="text-sm text-muted-foreground">
-      Peers are the {count(rows[0]?.peers ?? 0)} {name.toLowerCase()} with individual billing on file {state ? `in ${state}` : "nationwide"}.
+      Peers are the {count(rows[0]?.peers ?? 0)} {name.toLowerCase()} with billing on file {state ? `in ${state}` : "nationwide"}.
       {href && <> Compare with <Link className="underline" prefetch={false} href={state ? href.us : href.state}>{state ? "the whole country" : "the state"}</Link>.</>}
-      {chart && " In the chart, the band is the middle 80% of peers who have the code on file, the line is their median, and the dot is this clinician."}
+      {chart && " In the chart, the band is the middle 80% of peers who have the code on file, the line is their median, and the dot is this result."}
     </p>
   );
 }
@@ -107,11 +108,16 @@ export function Missing({ mix, peers, names }: { mix: Mix; peers: PeerRow[]; nam
 }
 export const missingCodes = (peers: PeerRow[]) => peers.filter((p) => p.billers / p.peers >= 0.25).map((p) => p.code);
 
-export function Cautions({ group }: { group?: boolean }) {
+const LIMITS: Record<Profession["kind"], string> = {
+  therapy: "Original Medicare office and private practice billing only. Therapy billed by nursing homes, hospitals and home health agencies is not here.",
+  physician: "Original Medicare only. Work a physician does in a hospital is included, but the hospital's own charges are not. Nurse practitioners and physician assistants who bill under their own NPI are not counted, so a practice can look smaller than it is.",
+  facility: "Original Medicare only. These are the centers' own charges. The surgeons bill separately.",
+};
+export function Cautions({ group, kind }: { group?: boolean; kind: Profession["kind"] }) {
   return (
     <div className="max-w-3xl space-y-1 text-sm text-muted-foreground">
-      <p>This shows what was billed, not whether it was right. A specialty caseload, such as hand therapy, can look unusual and be correct.</p>
-      <p>Original Medicare office and private practice billing only. Nursing homes, hospitals, home health and Medicare Advantage are not here, and neither are modifiers or services given to 10 or fewer patients.</p>
+      <p>This shows what was billed, not whether it was right. A specialty caseload, such as hand therapy or sports medicine, can look unusual and be correct.</p>
+      <p>{LIMITS[kind]} Medicare Advantage, modifiers and services given to 10 or fewer patients are missing too.</p>
       {group && <p>CMS lists billing under the clinician, not the group. These totals are an estimate built from CMS&apos;s record of who assigned their billing to whom.</p>}
     </div>
   );

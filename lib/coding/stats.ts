@@ -47,14 +47,14 @@ export interface PeerRow {
 export const MIN_BILLERS = 11;
 
 /**
- * How individual clinicians use each code, nationally (state "") and by state.
+ * How individual clinicians, or organizations such as surgery centers, use each code, nationally (state "") and by state.
  * Ranges describe only the clinicians who have the code on file: for the others
  * CMS does not say whether the use was zero or 10 patients or fewer.
  */
-export function buildPeers(rows: CodingRow[]): PeerRow[] {
+export function buildPeers(rows: CodingRow[], organizations = false): PeerRow[] {
   const people = new Map<string, { state: string; rows: CodingRow[] }>();
   for (const r of rows) {
-    if (r.organization || r.drug) continue;
+    if (r.organization !== organizations || r.drug) continue;
     const p = people.get(r.npi);
     if (p) p.rows.push(r); else people.set(r.npi, { state: r.state, rows: [r] });
   }

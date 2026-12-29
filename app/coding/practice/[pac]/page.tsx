@@ -83,7 +83,7 @@ export default async function PracticeCoding({ params, searchParams }: PageProps
         </Table>
         {query.all !== "1" && team.length > FIRST && <p className="mt-3 text-sm"><Link className="underline" prefetch={false} href={url({ all: "1" })}>Show all {count(team.length)}</Link></p>}
       </section>
-      <Cautions group />
+      <Cautions group kind={pick.p.kind} />
     </div>
   );
 }

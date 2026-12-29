@@ -79,7 +79,7 @@ CREATE TABLE IF NOT EXISTS psps_summary (
 -- How individual clinicians use each code: 10th, 50th and 90th percentiles
 -- among those with the code on file. state is '' for the whole country.
 CREATE TABLE IF NOT EXISTS coding_peer (
-  profession     text NOT NULL,                   -- PT, OT, SLP, AUD, RD
+  profession     text NOT NULL,                   -- an id from lib/coding/professions.ts
   state          text NOT NULL,
   hcpcs_code     text NOT NULL,
   billers        integer NOT NULL,
@@ -191,3 +191,4 @@ ALTER TABLE prospect_org ADD COLUMN IF NOT EXISTS owner_sites integer NOT NULL D
 ALTER TABLE prospect_org ADD COLUMN IF NOT EXISTS medicare integer;                      -- null: not in our Medicare data
 ALTER TABLE prospect_org ADD COLUMN IF NOT EXISTS possible integer NOT NULL DEFAULT 0;   -- weak matches, not counted
 ALTER TABLE prospect_org ADD COLUMN IF NOT EXISTS size integer;                          -- null: unknown
+DELETE FROM sync_metadata WHERE dataset_name = 'Allied health coding ranges'; -- renamed when physicians were added

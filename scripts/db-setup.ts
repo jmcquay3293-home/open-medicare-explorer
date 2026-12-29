@@ -13,8 +13,8 @@ import { unzipSync, strFromU8 } from "fflate";
 import { Client } from "pg";
 import { aggregatePsps, parseGpci, parseOppsCap, parseRvu, parseZip5, type GpciRow, type RvuRow } from "../lib/cms/parse";
 import { apiQuery, API_MAX_IN, API_MAX_ROWS, asRows, dataUrl, statsUrl, str, type Filters, type RawRow } from "../lib/cms/data-api";
-import { PROFESSIONS } from "../lib/coding/professions";
-import { CODING_COLUMNS, GROUP_COLUMNS, toCodingRow, toGroupRow, type NamedRow } from "../lib/coding/rows";
+import { professionOf, PROFESSIONS } from "../lib/coding/professions";
+import { CODING_COLUMNS, GROUP_COLUMNS, toCodingRow, toGroupRow } from "../lib/coding/rows";
 import { buildLinks, buildPeers, codeMix, type GroupRow, type PeerRow } from "../lib/coding/stats";
 import { REGISTRY_DATASET, REGISTRY_REV, syncRegistry } from "./npi-registry";
 import { secureUrl } from "../lib/connection";
@@ -226,46 +226,56 @@ async function getJson(url: string): Promise<unknown> {
 }
 
 /** Every row that fits the filters. Fails unless the number of rows is what CMS says it should be. */
-async function fetchAll(uuid: string, filters: Filters, columns: readonly string[]): Promise<RawRow[]> {
+async function fetchAll<T = RawRow>(uuid: string, filters: Filters, columns: readonly string[], shape: (r: RawRow) => T = (r) => r as T): Promise<T[]> {
   const found = Number(((await getJson(statsUrl(uuid, apiQuery(filters)))) as { found_rows?: unknown }).found_rows);
   if (!Number.isInteger(found) || found < 1) throw new Error(`No rows for ${JSON.stringify(filters)}`);
   const offsets = Array.from({ length: Math.ceil(found / API_MAX_ROWS) }, (_, i) => i * API_MAX_ROWS);
   const pages = await inParallel(offsets, 4, async (offset) => {
     const q = apiQuery(filters, columns);
     q.set("size", String(API_MAX_ROWS)); q.set("offset", String(offset));
-    return asRows(await getJson(dataUrl(uuid, q)));
+    return asRows(await getJson(dataUrl(uuid, q))).map(shape);
   });
   const rows = pages.flat();
   if (rows.length !== found) throw new Error(`Expected ${found} rows for ${JSON.stringify(filters)}, got ${rows.length}`);
   return rows;
 }
 
-/** Every allied health billing row, read once and used by both jobs below. */
-let billing: Promise<Map<string, NamedRow[]>> | undefined;
+interface Biller { name: string; city: string; organization: boolean; states: Set<string>; services: number; grouped: boolean }
+interface Billing { uses: string[][]; peers: [string, PeerRow][]; billers: Map<string, Biller>; services: number; rows: number }
+/** Reads the billing rows once for both jobs below. Rows are summed up one specialty at a time, since all of them together would not fit in memory. */
+let billing: Promise<Billing> | undefined;
 const allBilling = () => (billing ??= (async () => {
-  const out = new Map<string, NamedRow[]>();
+  const out: Billing = { uses: [], peers: [], billers: new Map(), services: 0, rows: 0 };
   for (const p of PROFESSIONS) {
-    const rows = (await fetchAll(CODING_SOURCE.uuid, { contains: { Rndrng_Prvdr_Type: p.match } }, CODING_COLUMNS)).map(toCodingRow);
+    const filter: Filters = p.labels ? { in: { Rndrng_Prvdr_Type: [...p.labels] } } : { contains: { Rndrng_Prvdr_Type: p.match! } };
+    const rows = await fetchAll(CODING_SOURCE.uuid, filter, CODING_COLUMNS, toCodingRow);
+    const stray = rows.find((r) => professionOf(r.type) !== p);
+    if (stray) throw new Error(`${p.name}: CMS returned a row typed ${stray.type}`);
     const keys = new Set(rows.map((r) => `${r.npi}|${r.code}|${r.facility}`));
     if (keys.size !== rows.length) throw new Error(`${p.name}: ${rows.length - keys.size} repeated rows, so some pages overlapped and others are missing`);
-    log(`${p.name}: ${rows.length} rows typed ${[...new Set(rows.map((r) => r.type))].join(" / ")}`);
-    out.set(p.id, rows);
+    const types = new Map<string, number>();
+    for (const r of rows) {
+      types.set(r.type, (types.get(r.type) ?? 0) + 1);
+      const b = out.billers.get(r.npi) ?? { name: r.name, city: r.city, organization: r.organization, states: new Set<string>(), services: 0, grouped: false };
+      b.states.add(r.state); b.grouped ||= p.groups !== null && !r.organization;
+      if (!r.drug) { b.services += r.services; out.services += r.services; }
+      out.billers.set(r.npi, b);
+    }
+    for (const r of buildPeers(rows, p.kind === "facility")) out.peers.push([p.id, r]);
+    for (const [state, here] of Map.groupBy(rows.filter((r) => !r.drug), (r) => r.state))
+      for (const [code, own] of Map.groupBy(here, (r) => r.code)) {
+        const people = [...Map.groupBy(own, (r) => r.npi)].sort(([a], [b]) => (a < b ? -1 : 1)).map(([npi, r]) => ({ npi, use: codeMix(r).codes[0] }));
+        out.uses.push([p.id, state, code, `{${people.map((x) => x.npi)}}`, `{${people.map((x) => x.use.services)}}`, `{${people.map((x) => x.use.days)}}`]);
+      }
+    out.rows += rows.length;
+    log(`${p.name}: ${rows.length} rows (${[...types].map(([t, n]) => `${t} ${n}`).join(", ")}), memory ${Math.round(process.memoryUsage().heapUsed / 1e6)} MB`);
   }
   return out;
 })());
 
 async function loadCoding(db: Client): Promise<number> {
-  const all = await allBilling();
-  const peers: [string, PeerRow][] = [], uses: string[][] = [];
+  const { uses, peers, services, rows } = await allBilling();
   await db.query("TRUNCATE coding_peer, coding_use");
-  for (const [id, rows] of all) {
-    for (const r of buildPeers(rows)) peers.push([id, r]);
-    for (const [state, here] of Map.groupBy(rows.filter((r) => !r.drug), (r) => r.state))
-      for (const [code, own] of Map.groupBy(here, (r) => r.code)) {
-        const people = [...Map.groupBy(own, (r) => r.npi)].map(([npi, r]) => ({ npi, use: codeMix(r).codes[0] }));
-        uses.push([id, state, code, `{${people.map((x) => x.npi)}}`, `{${people.map((x) => x.use.services)}}`, `{${people.map((x) => x.use.days)}}`]);
-      }
-  }
   // Arrays of arrays cannot go through unnest, so lists travel as text.
   for (let i = 0; i < uses.length; i += 1000) {
     const b = uses.slice(i, i + 1000);
@@ -280,17 +290,16 @@ async function loadCoding(db: Client): Promise<number> {
   }, peers.map(([id, r]) => [id, r.state, r.code, r.billers, r.peers, Math.round(r.services), Math.round(r.totalServices), ...r.share, ...r.perDay]));
   // Everything stored must add back up to what CMS sent.
   const { rows: [kept] } = await db.query("SELECT sum(s::float8) AS n FROM coding_use, unnest(services) s");
-  const sent = [...all.values()].flat().reduce((s, r) => s + (r.drug ? 0 : r.services), 0);
-  if (Math.abs(kept.n - sent) > sent * 1e-6) throw new Error(`Stored ${kept.n} services, but CMS sent ${sent}`);
-  log(`coding patterns: ${Math.round(sent)} services stored`);
-  return [...all.values()].reduce((s, r) => s + r.length, 0);
+  if (Math.abs(kept.n - services) > services * 1e-6) throw new Error(`Stored ${kept.n} services, but CMS sent ${services}`);
+  log(`coding patterns: ${Math.round(services)} services stored`);
+  return rows;
 }
 
 /** Group links from CMS's complete enrollment files, for these professions. */
 async function laterLinks(billedIn: Map<string, Set<string>>): Promise<{ npi: string; to: string }[]> {
   const npiOf = new Map<string, string>();
-  for (const p of PROFESSIONS)
-    for (const r of await fetchAll(ENROLLMENT_SOURCE.uuid, { contains: { PROVIDER_TYPE_DESC: p.match.toUpperCase() } }, ["NPI", "ENRLMT_ID"]))
+  for (const p of PROFESSIONS.filter((x) => x.groups))
+    for (const r of await fetchAll(ENROLLMENT_SOURCE.uuid, { contains: { PROVIDER_TYPE_DESC: p.groups!.toUpperCase() } }, ["NPI", "ENRLMT_ID"]))
       if (billedIn.has(str(r, "NPI"))) npiOf.set(str(r, "ENRLMT_ID"), str(r, "NPI"));
   const body = (await download(ENROLLMENT_SOURCE.reassignments)).body!;
   const out: { npi: string; to: string }[] = [];
@@ -306,23 +315,22 @@ async function laterLinks(billedIn: Map<string, Set<string>>): Promise<{ npi: st
 }
 
 async function loadGroups(db: Client): Promise<number> {
-  const rows = [...(await allBilling()).values()].flat();
-  const billedIn = new Map<string, Set<string>>(), person = new Map<string, NamedRow>();
-  for (const r of rows) {
-    person.set(r.npi, r);
-    if (!r.organization) billedIn.set(r.npi, (billedIn.get(r.npi) ?? new Set<string>()).add(r.state));
-  }
+  const { billers, services: total } = await allBilling();
+  const billedIn = new Map([...billers].filter(([, b]) => b.grouped).map(([npi, b]) => [npi, b.states]));
   const lists: GroupRow[][] = [];
   for (const uuid of GROUP_SOURCE.snapshots) {
+    // The search words never match the same record, so every record is kept: their number is checked against CMS's own count.
     const list: GroupRow[] = [];
-    for (const p of PROFESSIONS)
-      for (const r of await fetchAll(uuid, { contains: { "Individual Specialty Description": p.match } }, GROUP_COLUMNS)) { const g = toGroupRow(r); if (g) list.push(g); }
+    for (const p of PROFESSIONS.filter((x) => x.groups))
+      for (const g of await fetchAll(uuid, { contains: { "Individual Specialty Description": p.groups! } }, GROUP_COLUMNS, toGroupRow))
+        if (g && billedIn.has(g.npi)) list.push(g);
     lists.push(list);
+    log(`group list ${lists.length}: ${list.length} links of billing clinicians`);
   }
   const later = await laterLinks(billedIn);
 
   // One lookup gives every group's NPI, and the name and id of groups found only in the later file.
-  const ids = [...new Set([...lists.flat().filter((r) => billedIn.has(r.npi)).map((r) => r.enrollmentId), ...later.map((l) => l.to)])];
+  const ids = [...new Set([...lists.flat().map((r) => r.enrollmentId), ...later.map((l) => l.to)])];
   const batches = Array.from({ length: Math.ceil(ids.length / API_MAX_IN) }, (_, i) => ids.slice(i * API_MAX_IN, (i + 1) * API_MAX_IN));
   const enrollment = new Map<string, { pacId: string; name: string; state: string; npis: Set<string> }>();
   await inParallel(batches, 4, async (batch) => {
@@ -340,22 +348,19 @@ async function loadGroups(db: Client): Promise<number> {
     return e ? [{ npi, pacId: e.pacId, enrollmentId: to, name: e.name, state: e.state, total: 1 }] : [];
   }), billedIn);
 
-  const volume = new Map<string, number>();
-  for (const r of rows) if (!r.drug) volume.set(r.npi, (volume.get(r.npi) ?? 0) + r.services);
-  const total = [...volume.values()].reduce((a, b) => a + b, 0);
-  const describe = (label: string, npis: Set<string>) => log(`group links: ${label}: ${npis.size} clinicians, ${(100 * [...npis].reduce((s, n) => s + (volume.get(n) ?? 0), 0) / total).toFixed(1)}% of services`);
+  const describe = (label: string, npis: Set<string>) => log(`group links: ${label}: ${npis.size} clinicians, ${(100 * [...npis].reduce((s, n) => s + billers.get(n)!.services, 0) / total).toFixed(1)}% of services`);
   const npis = (f: (c: (typeof links.clinicians)[number]) => boolean) => new Set(links.clinicians.filter(f).map((c) => c.npi));
   const linked = npis(() => true);
   describe("one group, 2024 lists", npis((c) => c.sole && c.basis === 2024));
   describe("one group, 2026 file", npis((c) => c.sole && c.basis === 2026));
   describe("unclear", npis((c) => !c.sole));
-  describe("no group on file", new Set([...person.keys()].filter((n) => !linked.has(n))));
+  describe("no group on file", new Set([...billers.keys()].filter((n) => !linked.has(n))));
   log(`group links: the 2026 file names the same group for ${links.check.same} of ${links.check.compared} clinicians with one certain group in 2024, so it was ${links.usedLater ? "used" : "not used"} to fill gaps`);
   if (!links.clinicians.some((c) => c.sole)) throw new Error("No clinician has a single group, so the group files were misread");
 
   const cities = new Map<string, Map<string, number>>();
   for (const c of links.clinicians) {
-    const m = cities.get(c.pacId) ?? new Map<string, number>(), city = person.get(c.npi)!.city;
+    const m = cities.get(c.pacId) ?? new Map<string, number>(), city = billers.get(c.npi)!.city;
     cities.set(c.pacId, m.set(city, (m.get(city) ?? 0) + (c.sole ? 1000 : 1)));
   }
   const practices = links.practices.map((p) => ({
@@ -373,7 +378,7 @@ async function loadGroups(db: Client): Promise<number> {
   }
   await insertAll(db, "practice_clinician", { npi: "bigint", pac_id: "bigint", sole: "boolean", basis: "smallint" }, links.clinicians.map((c) => [c.npi, c.pacId, c.sole, c.basis]));
   await insertAll(db, "coding_solo", { npi: "bigint", name: "text", city: "text", organization: "boolean" },
-    [...person.values()].filter((r) => !linked.has(r.npi)).map((r) => [r.npi, r.name, r.city, r.organization]));
+    [...billers].filter(([npi]) => !linked.has(npi)).map(([npi, b]) => [npi, b.name, b.city, b.organization]));
   return links.clinicians.length;
 }
 

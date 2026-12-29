@@ -27,7 +27,7 @@ export default async function ClinicianCoding({ params, searchParams }: PageProp
   if (!who || !profession || mix.codes.length === 0) return (
     <div className="space-y-4">{Back}<h1 className="text-2xl font-semibold tracking-tight">{who?.name || `NPI ${npi}`}</h1>
       <p className="max-w-3xl">{who && !profession
-        ? <>CMS lists this provider as {who.type}. Coding patterns cover physical and occupational therapists, speech-language pathologists, audiologists and dietitians only. See the {profile} for their billing.</>
+        ? <>CMS lists this provider as {who.type}. Coding patterns do not cover that specialty. See the {profile} for their billing.</>
         : <>CMS published no billing under this NPI for {latest.year}. For a group that is normal, because CMS lists billing under each clinician. Try searching for the group by name, or see the {profile}.</>}</p></div>
   );
 
@@ -55,7 +55,7 @@ export default async function ClinicianCoding({ params, searchParams }: PageProp
         <Missing mix={mix} peers={peers.rows} names={names} />
       </section>
       <Trend years={years.map((y) => ({ year: y.year, mix: y.rows && codeMix(y.rows) }))} />
-      <Cautions />
+      <Cautions kind={profession.kind} />
     </div>
   );
 }

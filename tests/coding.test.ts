@@ -37,6 +37,10 @@ describe("peer ranges", () => {
     expect(ot.share.map((s) => +s.toFixed(4))).toEqual([0.1, 0.3, 0.5]);
     expect(buildPeers(rows).some((r) => r.state !== "")).toBe(false); // 3 and 9 people are too few
   });
+  it("compares surgery centers with each other", () => {
+    const rows = Array.from({ length: 11 }, (_, i) => row(`o${i}`, "66984", 10, 10, { organization: true })).concat(row("p", "66984", 1e6, 1));
+    expect(buildPeers(rows, true).find((r) => r.state === "")).toMatchObject({ billers: 11, services: 110 });
+  });
   it("judges a value against the range", () => {
     expect([0.05, 0.1, 0.3, 0.5, 0.51].map((v) => standing(v, [0.1, 0.3, 0.5]))).toEqual(["low", "usual", "usual", "usual", "high"]);
   });
@@ -97,6 +101,10 @@ describe("CMS rows", () => {
     expect(professionOf("Occupational Therapist In Private Practice")?.id).toBe("OT");
     expect(professionOf("Registered Dietitian or Nutrition Professional")?.id).toBe("RD");
     expect(professionOf("Internal Medicine")).toBeNull();
+    expect(["Podiatry", "Orthopedic Surgery", "Family Practice", "Interventional Cardiology", "Gastroenterology", "Urology", "Ambulatory Surgical Center"].map((t) => professionOf(t)?.id))
+      .toEqual(["POD", "ORTHO", "FM", "CARD", "GI", "URO", "ASC"]);
+    // "Neurology" contains "urology", and heart surgery is not cardiology.
+    expect(["Neurology", "Cardiac Surgery", "Marriage and Family Therapist"].map(professionOf)).toEqual([null, null, null]);
   });
   it("builds the filters CMS documents", () => {
     const q = apiQuery({ equals: { HCPCS_Cd: "97530" }, in: { NPI: ["1", "2"] } }, ["NPI"]);

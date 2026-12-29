@@ -89,7 +89,7 @@ function Row({ r }: { r: Prospect }) {
         <span className="font-medium">{r.size === null ? "Unknown" : count(r.size)}</span>
         <span className="block text-muted-foreground">{count(r.nearby)} at this address</span>
         {r.owner_sites > 1 && <span className="block text-muted-foreground">{count(r.owner_clinicians)} across {count(r.owner_sites)} addresses</span>}
-        {r.medicare !== null && <span className="block text-muted-foreground">Medicare: {count(r.medicare)} {r.medicare === 1 ? "therapist" : "therapists"}</span>}
+        {r.medicare !== null && <span className="block text-muted-foreground">Medicare: {count(r.medicare)} {r.medicare === 1 ? "clinician" : "clinicians"}</span>}
         {r.possible > 0 && <span className="block text-muted-foreground">{count(r.possible)} possible {r.possible === 1 ? "match" : "matches"} not counted</span>}
       </TableCell>
     </TableRow>

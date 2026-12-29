@@ -2,7 +2,7 @@
 
 Look up what Medicare pays for a CPT or HCPCS code, see every step of the math, and check how often Medicare denies it nationally. The plan and roadmap are in [PROJECT.md](PROJECT.md).
 
-**Status:** Phases 1 and 2, plus coding patterns: the fee and denial calculator, the provider lookup, and how allied health clinicians and practices code compared with peers. The prospects page lists newly registered and growing practices from the NPI registry.
+**Status:** Phases 1 and 2, plus coding patterns: the fee and denial calculator, the provider lookup, and how therapists, outpatient physicians and their practices code compared with peers. The prospects page lists newly registered and growing practices from the NPI registry.
 
 ## Run it on your computer
 
