@@ -1,5 +1,5 @@
 "use client";
-import { BookOpen, Building2, Calculator, ChartColumn, Code, LayoutDashboard, Menu, Search, Sprout, UserSearch, X } from "lucide-react";
+import { BookOpen, Building2, Calculator, ChartColumn, LayoutDashboard, Menu, Search, Sprout, UserSearch, X } from "lucide-react";
 import Form from "next/form";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -19,7 +19,6 @@ const NAV = [
   ] },
   { name: "About", items: [
     { href: "/methodology", name: "Methodology", icon: BookOpen },
-    { href: "https://github.com/jmcquay3293-home/open-medicare-explorer", name: "Source code", icon: Code },
   ] },
 ];
 
