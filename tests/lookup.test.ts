@@ -12,8 +12,8 @@ describe("web searches", () => {
     expect(["4440 PGA BLVD # 600C", "1317 3RD AVE FL 9", "490 S SAN VICENTE BLVD STE 3", "850 HENRY ST", "12 UNITED WAY"].map((street) => q(businessSearch({ name: "A&B", street })))).toEqual(["A&B 4440 PGA BLVD", "A&B 1317 3RD AVE", "A&B 490 S SAN VICENTE BLVD", "A&B 850 HENRY ST", "A&B 12 UNITED WAY"]);
     expect(q(businessSearch({ name: "South Shore Family Practice", street: "", city: "", state: "NY" }))).toBe("South Shore Family Practice NY");
   });
-  it("searches a person on LinkedIn, without middle initials", () => {
-    expect(q(personSearch({ name: "JOHN Q. O'NEIL JR", work: "Physical therapy", city: "ROCHESTER", state: "NY" }))).toBe("site:linkedin.com/in JOHN O'NEIL JR Physical therapy ROCHESTER NY");
-    expect(q(personSearch({ name: "J SMITH" }))).toBe("site:linkedin.com/in J SMITH");
+  it("searches a person across the web, without middle initials", () => {
+    expect(q(personSearch({ name: "JOHN Q. O'NEIL JR", work: "Physical therapy", city: "ROCHESTER", state: "NY" }))).toBe("JOHN O'NEIL JR Physical therapy ROCHESTER NY");
+    expect(q(personSearch({ name: "J SMITH" }))).toBe("J SMITH");
   });
 });

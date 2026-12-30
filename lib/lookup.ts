@@ -15,11 +15,8 @@ export interface Business { name: string; dba?: string; street?: string; city?: 
 export const businessSearch = (b: Business) => google([tradeName(b.dba || b.name), street(b.street ?? ""), b.city, b.state]);
 
 export interface Person { name: string; work?: string; city?: string; state?: string }
-/**
- * Google limited to LinkedIn profiles. LinkedIn's own search needs a sign-in and wants
- * every word to match, so a middle initial or a nearby city would hide the right person.
- */
+/** Name, profession, city and state across the whole web, since many clinicians have no LinkedIn profile. Middle initials only narrow it. */
 export const personSearch = (p: Person) => {
   const words = p.name.trim().split(/\s+/), plain = words.filter((w, i) => i === 0 || !/^[A-Z]\.?$/i.test(w));
-  return google(["site:linkedin.com/in", plain.join(" "), p.work, p.city, p.state]);
+  return google([plain.join(" "), p.work, p.city, p.state]);
 };

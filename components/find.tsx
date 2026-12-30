@@ -7,5 +7,5 @@ function Out({ href, label, about, className }: { href: string; label: string; a
 }
 /** A web search for a practice's own site. */
 export const FindBusiness = ({ className, ...b }: Business & { className?: string }) => <Out href={businessSearch(b)} label="Google" about={b.dba || b.name} className={className} />;
-/** A web search for a person's LinkedIn profile. */
-export const FindPerson = ({ className, ...p }: Person & { className?: string }) => <Out href={personSearch(p)} label="LinkedIn" about={p.name} className={className} />;
+/** A web search for a person. */
+export const FindPerson = ({ className, ...p }: Person & { className?: string }) => <Out href={personSearch(p)} label="Google" about={p.name} className={className} />;
